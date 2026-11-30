@@ -32,9 +32,11 @@ Actions aceitas pelo admin: `demandas`, `agregado`, `publicacao_ler`, `publicaca
 ## Deploy
 
 1. Publique esta pasta na Netlify (sem build; `netlify.toml` já traz os redirects).
-2. Configure as variáveis de `.env.example` — destaque:
-   `APPS_SCRIPT_URL`, `APPS_SCRIPT_TOKEN`, `VF_ADMIN_TOKEN`, `ADMIN_PASSWORD`,
-   `ADMIN_SESSION_SECRET`, `VF_ADMIN_USER`, `VF_ADMIN_SENHA`.
+2. Configure apenas `APPS_SCRIPT_URL`, `APPS_SCRIPT_TOKEN`, `VF_ADMIN_TOKEN`,
+   `ADMIN_PASSWORD`, `ADMIN_SESSION_SECRET` e `VF_ADMIN_SENHA`.
+   **Não** defina `ADMIN_USER`, `VF_ADMIN_USER` nem `APPS_SCRIPT_INJECT_SERVER_TOKEN`:
+   os padrões do código (`admin`, `admin`, `false`) já bastam, e valores curtos como
+   esses fazem o scanner de segredos do Netlify falhar o build por aparecerem no site.
 3. Redeploy com **Clear cache and deploy site**.
 4. Teste: `/api/visualfil?action=demandas` e login em `/admin.html`.
 

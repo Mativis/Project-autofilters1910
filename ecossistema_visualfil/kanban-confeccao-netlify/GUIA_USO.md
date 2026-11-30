@@ -124,6 +124,7 @@ Entregue o link/token apenas à confecção correspondente.
 | Token não funciona | Token revogado ou trocado | Analista gerar novo token |
 | `404 /api/v2/user/details` no console | Endpoint interno do Streamlit, não da nossa API | Ignorar |
 | `No 'Access-Control-Allow-Origin'` | POST com `Content-Type: application/json` dispara preflight no Apps Script | Não enviar esse header (o app já não envia) |
+| Build falha: `Secret env var "ADMIN_USER"'s value detected` | Variável `ADMIN_USER`/`VF_ADMIN_USER`/`APPS_SCRIPT_INJECT_SERVER_TOKEN` definida com valor comum (`admin`, `false`) | Remover essas variáveis no Netlify; os padrões do código já são suficientes |
 
 ---
 
