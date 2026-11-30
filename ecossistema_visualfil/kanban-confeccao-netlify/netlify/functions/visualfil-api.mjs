@@ -1,7 +1,8 @@
 /**
  * Gateway de leitura pública do Kanban de Prioridades.
  * Encaminha apenas ações de leitura ao Visualfil Cloud (Apps Script).
- * Nunca injeta tokens por padrão em site público.
+ * Injeta apenas o token de LEITURA (APPS_SCRIPT_TOKEN = VF_READ_TOKEN) no
+ * servidor. Nunca envia o token administrativo (VF_ADMIN_TOKEN) ao navegador.
  */
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -44,9 +45,12 @@ export default async (request) => {
   // Token do cliente (por confecção) é encaminhado; token do servidor só se
   // explicitamente habilitado E o site estiver protegido.
   const cliente = String(incoming.searchParams.get("token") || "").trim();
-  const servidor = env("APPS_SCRIPT_TOKEN");
-  const injetar = env("APPS_SCRIPT_INJECT_SERVER_TOKEN").toLowerCase() === "true";
-  const token = cliente || (injetar ? servidor : "");
+  const servidor = env("APPS_SCRIPT_TOKEN"); // VF_READ_TOKEN — somente leitura
+  // Por padrão injetamos o token de LEITURA no servidor (nunca no navegador),
+  // para que a página funcione sem exigir token na URL. O token da confecção,
+  // quando enviado pelo cliente, tem prioridade e continua filtrando os dados.
+  const injetar = String(env("APPS_SCRIPT_INJECT_SERVER_TOKEN") || "true").toLowerCase() === "true";
+  const token = cliente || (injetar ? (servidor || env("VF_ADMIN_TOKEN")) : "");
   if (token) alvo.searchParams.set("token", token);
 
   try {

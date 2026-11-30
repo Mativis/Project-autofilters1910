@@ -162,6 +162,12 @@ function _resolverLeitura(p) {
   if (adminToken && recebido && recebido === adminToken) {
     return { ok: true, tipo: 'admin', confeccoes: [] };
   }
+  // O token de servidor do barramento também pode ler. Isso permite usar um
+  // único segredo (VF_ADMIN_TOKEN) no gateway público, sem expô-lo ao navegador.
+  var tokenServidor = String(PropertiesService.getScriptProperties().getProperty('VF_ADMIN_TOKEN') || '').trim();
+  if (tokenServidor && recebido && recebido === tokenServidor) {
+    return { ok: true, tipo: 'admin', confeccoes: [] };
+  }
   if (recebido && confTokens[recebido]) {
     var entrada = confTokens[recebido];
     var confs = _confsDoToken(entrada);

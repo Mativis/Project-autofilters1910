@@ -118,6 +118,7 @@ Entregue o link/token apenas à confecção correspondente.
 | Sintoma | Causa provável | Ação |
 |---|---|---|
 | `Sem demanda publicada no momento` | Nenhuma publicação ativa | Analista publicar no Admin |
+| Publicou e os cartões sumiram / caiu no DEMO | Gateway não leu o agregado: token de leitura ausente, `stamp` da demanda desatualizado, ou `modo=selecionadas` sem o token da confecção | Conferir `APPS_SCRIPT_TOKEN`/`VF_ADMIN_TOKEN`, salvar o agregado novamente no Cloud e publicar de novo; liberar a confecção na publicação |
 | `Fora da seleção` | Confecção não autorizada | Analista incluir a confecção e publicar novamente |
 | Dados desatualizados | Cache/aguardando refresh | Clicar em **↻ Atualizar** |
 | `● DEMO` (com aviso `API: ...`) | `APPS_SCRIPT_URL` ausente, ou `APPS_SCRIPT_TOKEN` diferente de `VF_READ_TOKEN`, ou implantação antiga do Apps Script | Conferir as duas variáveis na Netlify e a propriedade `VF_READ_TOKEN` no Cloud, publicar nova versão e redeploy |

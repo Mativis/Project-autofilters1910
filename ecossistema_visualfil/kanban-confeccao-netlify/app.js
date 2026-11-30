@@ -47,7 +47,7 @@
 
   async function carregar() {
     var token = tokenAtual();
-    var pub = null, payload = null, modo = "online";
+    var pub = null, payload = null, modo = "online", ultimoErro = "";
     try {
       pub = await buscar({ action: "publicacao", token: token });
       if (!pub.ok) throw new Error(pub.erro || "Falha na publicação");
@@ -55,9 +55,14 @@
       if (ativa) {
         payload = await buscar({ action: "kanban", demanda_id: pub.publicacao.demanda_id, token: token });
         if (!payload.ok) throw new Error(payload.erro || "Falha no kanban");
+      } else if (pub.publicacao) {
+        // Publicação bloqueada para este token: mantém online, mas sem cartões.
+        payload = { ok: true, demanda_id: pub.publicacao.demanda_id || "",
+                    atualizado_em: "", dados: { cards: [] } };
       }
     } catch (err) {
       modo = "demo";
+      ultimoErro = String((err && err.message) || err || "erro desconhecido");
     }
 
     if (!payload) {
@@ -103,9 +108,11 @@
     var decisao = C.decisaoPublicacao(state.pub, confs[0] || "", token);
     var visivel = state.pub.modo === "todas" || state.pub.modo === undefined || decisao.exibir;
     if (!visivel) {
-      alerta("aviso", "Esta confecção não está autorizada a ver a demanda publicada. Solicite ao analista a liberação no painel Admin.");
-    } else if (modo === "demo") {
-      alerta("aviso", "Modo demonstração: dados de exemplo carregados localmente (sem backend configurado).");
+      alerta("aviso", "Sem exibição autorizada: " + (pub.motivo || "fora da seleção") +
+        ". Solicite ao analista incluir sua confecção no painel Admin.");
+    } else if (ultimoErro && modo === "demo") {
+      alerta("aviso", "Modo demonstração: dados de exemplo carregados localmente. " +
+        (ultimoErro ? "API: " + ultimoErro : "Configure APPS_SCRIPT_URL e APPS_SCRIPT_TOKEN na Netlify."));
     } else {
       el("alertas").innerHTML = "";
     }
