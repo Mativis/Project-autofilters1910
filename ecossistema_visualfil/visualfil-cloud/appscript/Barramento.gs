@@ -32,6 +32,16 @@ var VF_BARRAMENTO_ACOES = {
 };
 
 function _barramentoInicializar() {
+  // Este arquivo é um complemento: depende das funções do VisualfilCloud.gs.
+  // Se foi colado em um projeto novo (arquivo padrão "Código.gs"), o setup falha
+  // aqui com um erro pouco claro. Falhamos com uma instrução objetiva.
+  if (typeof _garantirCabecalhos !== 'function' || typeof _aba !== 'function') {
+    throw new Error(
+      'Barramento.gs precisa estar no MESMO projeto Apps Script do VisualfilCloud.gs. ' +
+      'Abra o projeto do Cloud, crie um arquivo chamado Barramento.gs, cole este código ' +
+      'nele e execute inicializar() novamente. Não cole sobre o arquivo padrão "Código.gs".'
+    );
+  }
   _garantirCabecalhos('PUBLICACOES', [
     'id', 'demanda_id', 'nome_demanda', 'ativa', 'modo', 'confeccoes', 'token',
     'notas', 'publicado_por', 'atualizado_em', 'versao'

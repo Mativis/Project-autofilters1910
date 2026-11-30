@@ -69,8 +69,11 @@ somente o seu sistema. O deploy em produção é amarrado pelas URLs dos dois Ap
 
 ### Checklist de deploy
 
-1. **Apps Script do Cloud:** cole `VisualfilCloud.gs` **e** `Barramento.gs` no mesmo
-   projeto; execute `inicializar()` uma vez; configure `VF_ADMIN_TOKEN`, `VK_URL`,
+1. **Apps Script do Cloud:** abra o **projeto que já contém `VisualfilCloud.gs`** e
+   **crie um arquivo novo** chamado `Barramento.gs` (não cole sobre o arquivo padrão
+   `Código.gs`, nem em um projeto novo). Cole o conteúdo de
+   `visualfil-cloud/appscript/Barramento.gs` nesse arquivo. Execute `inicializar()`
+   uma vez; configure `VF_ADMIN_TOKEN`, `VK_URL`,
    `VK_USER`, `VK_SENHA`, `VF_READ_TOKEN` e `VF_CONF_TOKENS_JSON`; publique nova versão.
 2. **Apps Script do Kanban:** publique `visual_kanban/appscript/Code.gs` como App da Web
    (já existente) e informe a URL em `kanban_visual_url` e em `VK_URL`.
