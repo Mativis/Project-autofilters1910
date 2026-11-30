@@ -227,8 +227,15 @@ function _barramentoDespachar(acao, p) {
       _barramentoAuditar(auth.ator, 'publicacao_salvar', demanda + ' (' + modo + ')', {
         confeccoes: confs, ativa: p.ativa !== false, token_gerado: Boolean(token)
       }, p.ip);
+      var gravada = _barramentoPublicacaoAtiva();
+      if (!gravada) {
+        throw new Error(
+          'A publicação não foi gravada: a aba PUBLICACOES está sem cabeçalhos. ' +
+          'Execute inicializar() no editor do Apps Script e publique nova versão.'
+        );
+      }
       return _ok({
-        publicacao: _barramentoPublicacaoAtiva(),
+        publicacao: gravada,
         token_leitura: token,
         aviso: token ? 'Token de leitura criado/atualizado para as confecções selecionadas.' : ''
       });
