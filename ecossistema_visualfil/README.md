@@ -76,7 +76,10 @@ somente o seu sistema. O deploy em produção é amarrado pelas URLs dos dois Ap
    uma vez; configure `VF_ADMIN_TOKEN`, `VK_URL`,
    `VK_USER`, `VK_SENHA`, `VF_READ_TOKEN` e `VF_CONF_TOKENS_JSON`; publique nova versão.
 2. **Apps Script do Kanban:** publique `visual_kanban/appscript/Code.gs` como App da Web
-   (já existente) e informe a URL em `kanban_visual_url` e em `VK_URL`.
+   (já existente) e informe a URL em `kanban_visual_url` e em `VK_URL`. **Use a mesma
+   planilha do Cloud:** configure `VK_SPREADSHEET_ID` com o mesmo `VF_SPREADSHEET_ID` e
+   rode `setup()` no projeto do Kanban — ele cria as abas `VK_*` nessa planilha única
+   (nomes prefixados para não colidir com `USUARIOS`/`DEMANDAS`).
 3. **Streamlit Cloud:** secrets `vfcloud_url`, `vfcloud_usuario`, `vfcloud_senha`,
    `kanban_visual_url`, `kanban_visual_user`, `kanban_visual_senha`, `vf_admin_token`.
 4. **Netlify:** publique `kanban-confeccao-netlify/`; configure as variáveis do
