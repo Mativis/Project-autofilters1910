@@ -27,7 +27,13 @@ if not cloud.logado():
     pagina.run()
     st.stop()
 
-cloud.carregar_permissoes()
+if cloud.eh_admin():
+    # Administrador sempre enxerga todas as páginas, mesmo se uma consulta
+    # anterior de permissões tenha falhado nesta sessão.
+    st.session_state["vf_permissoes_cache"] = {p: "total" for p in cloud.PAGINAS}
+    st.session_state.pop("vf_permissoes_erro", None)
+else:
+    cloud.carregar_permissoes()
 
 # Cada página só aparece para quem tem nível >= visualização nela.
 # Sem nenhuma regra cadastrada, cloud.pode() devolve True (comportamento legado).
@@ -54,6 +60,10 @@ for secao, titulo, alvo, icon, default in itens:
 if not paginas_dict:
     st.warning("Seu usuário não tem permissão de visualização em nenhuma página. "
                "Solicite acesso ao administrador.")
+    if st.button("🔄 Tentar recarregar permissões"):
+        st.session_state.pop("vf_permissoes_erro", None)
+        st.session_state.pop("vf_permissoes_cache", None)
+        st.rerun()
     st.stop()
 
 usuario = cloud.usuario_atual()

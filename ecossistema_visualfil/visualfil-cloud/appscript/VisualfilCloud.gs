@@ -478,7 +478,7 @@ function _acaoLogin(usuario, senha) {
   return _ok({
     usuario: u.usuario,
     nome: u.nome || u.usuario,
-    admin: String(u.admin || '').toUpperCase() === 'SIM' || u.admin === 'true'
+    admin: _ehAdmin(u)
   });
 }
 

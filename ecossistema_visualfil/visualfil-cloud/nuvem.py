@@ -227,11 +227,19 @@ def login(usuario: str, senha: str) -> dict:
             "nome": resultado.get("nome") or usuario,
             "admin": bool(resultado.get("admin")),
         }
+        # Login novo: descarta qualquer falha de permissão de uma sessão anterior.
+        st.session_state.pop("vf_permissoes_erro", None)
+        if resultado.get("admin"):
+            st.session_state["vf_permissoes_cache"] = {p: "total" for p in PAGINAS}
+        else:
+            st.session_state.pop("vf_permissoes_cache", None)
     return resultado
 
 
 def logout() -> None:
     st.session_state.pop(CHAVE_SESSAO, None)
+    st.session_state.pop("vf_permissoes_cache", None)
+    st.session_state.pop("vf_permissoes_erro", None)
 
 
 def logado() -> bool:
@@ -271,6 +279,8 @@ def permissoes() -> dict[str, str]:
 
 
 def nivel_pagina(pagina: str) -> str:
+    if eh_admin():
+        return "total"  # administrador sempre enxerga todas as páginas
     if st.session_state.get("vf_permissoes_erro"):
         return "restrito"
     perms = st.session_state.get("vf_permissoes_cache")
@@ -287,6 +297,7 @@ def pode(pagina: str, nivel_minimo: str = "visualizacao") -> bool:
 
 
 def carregar_permissoes() -> None:
+    st.session_state.pop("vf_permissoes_erro", None)
     st.session_state["vf_permissoes_cache"] = permissoes()
 
 

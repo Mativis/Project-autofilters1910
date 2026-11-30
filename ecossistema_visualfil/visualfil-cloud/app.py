@@ -36,8 +36,11 @@ if not cloud.logado():
     pagina.run()
     st.stop()
 
-if barramento.modo_demo():
-    st.session_state.setdefault("vf_permissoes_cache", {p: "total" for p in cloud.PAGINAS})
+if barramento.modo_demo() or cloud.eh_admin():
+    # Admin (ou demo) sempre enxerga todas as páginas, mesmo que uma consulta
+    # anterior de permissões tenha falhado nesta sessão.
+    st.session_state["vf_permissoes_cache"] = {p: "total" for p in cloud.PAGINAS}
+    st.session_state.pop("vf_permissoes_erro", None)
 else:
     cloud.carregar_permissoes()
 
@@ -67,6 +70,10 @@ for secao, titulo, alvo, icon, default in itens:
 if not paginas_dict:
     st.warning("Seu usuário não tem permissão de visualização em nenhuma página. "
                "Solicite acesso ao administrador.")
+    if st.button("🔄 Tentar recarregar permissões"):
+        st.session_state.pop("vf_permissoes_erro", None)
+        st.session_state.pop("vf_permissoes_cache", None)
+        st.rerun()
     st.stop()
 
 usuario = cloud.usuario_atual()
