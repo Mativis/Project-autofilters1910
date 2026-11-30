@@ -42,15 +42,13 @@ export default async (request) => {
     if (valor) alvo.searchParams.set(chave, valor);
   });
 
-  // Token do cliente (por confecção) é encaminhado; token do servidor só se
-  // explicitamente habilitado E o site estiver protegido.
+  // Token do cliente (por confecção) tem prioridade. Se não houver, injetamos
+  // um token de LEITURA no servidor (nunca no navegador): APPS_SCRIPT_TOKEN
+  // (VF_READ_TOKEN) ou, na falta dele, VF_ADMIN_TOKEN. Nenhuma variável de
+  // "habilitação" é necessária — isso evita o erro "Token de leitura obrigatório".
   const cliente = String(incoming.searchParams.get("token") || "").trim();
-  const servidor = env("APPS_SCRIPT_TOKEN"); // VF_READ_TOKEN — somente leitura
-  // Por padrão injetamos o token de LEITURA no servidor (nunca no navegador),
-  // para que a página funcione sem exigir token na URL. O token da confecção,
-  // quando enviado pelo cliente, tem prioridade e continua filtrando os dados.
-  const injetar = String(env("APPS_SCRIPT_INJECT_SERVER_TOKEN") || "true").toLowerCase() === "true";
-  const token = cliente || (injetar ? (servidor || env("VF_ADMIN_TOKEN")) : "");
+  const servidor = env("APPS_SCRIPT_TOKEN") || env("VF_ADMIN_TOKEN");
+  const token = cliente || servidor;
   if (token) alvo.searchParams.set("token", token);
 
   try {
