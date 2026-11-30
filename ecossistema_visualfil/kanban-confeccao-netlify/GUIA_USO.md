@@ -131,7 +131,23 @@ Entregue o link/token apenas à confecção correspondente.
 
 ---
 
-## 5. Rodar localmente
+## 5. Diagnóstico quando os dados não aparecem
+
+Rode o script abaixo com a URL única e o `VF_ADMIN_TOKEN`; ele percorre a cadeia inteira
+e diz exatamente qual etapa falhou:
+
+```powershell
+python ..\_shared\testes\diagnostico.py `
+  --url 'https://script.google.com/macros/s/SEU_ID/exec' `
+  --token 'SEU_VF_ADMIN_TOKEN' `
+  --site 'https://seu-site.netlify.app'
+```
+
+Saída esperada no final: `✓ Tudo OK: demanda ... publicada com N cartões`.
+Se aparecer `✗`, a mensagem indica o ajuste necessário (publicar de novo, regravar o agregado,
+publicar nova versão do Apps Script ou corrigir variáveis da Netlify).
+
+## 6. Rodar localmente
 
 ```powershell
 node dev_server.mjs
