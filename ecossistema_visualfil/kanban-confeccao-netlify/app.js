@@ -47,7 +47,7 @@
 
   async function carregar() {
     var token = tokenAtual();
-    var pub = null, payload = null, modo = "online", ultimoErro = "";
+    var pub = null, payload = null, modo = "online", ultimoErro = "", modoMotivo = "";
     try {
       pub = await buscar({ action: "publicacao", token: token });
       if (!pub.ok) throw new Error(pub.erro || "Falha na publicação");
@@ -63,9 +63,12 @@
     } catch (err) {
       modo = "demo";
       ultimoErro = String((err && err.message) || err || "erro desconhecido");
+      modoMotivo = "Falha na API: " + ultimoErro;
     }
 
     if (!payload) {
+      modo = "demo";
+      if (!modoMotivo) modoMotivo = "API indisponível ou sem backend configurado.";
       try {
         var demo = null;
         for (const arquivo of ["dados.json", "dados_demo.json"]) {
@@ -107,12 +110,12 @@
 
     var decisao = C.decisaoPublicacao(state.pub, confs[0] || "", token);
     var visivel = state.pub.modo === "todas" || state.pub.modo === undefined || decisao.exibir;
-    if (!visivel) {
+    if (modo === "demo") {
+      alerta("erro", "⚠️ DADOS DE EXEMPLO — não são pedidos reais. Motivo: " +
+        (modoMotivo || "API indisponível."));
+    } else if (!visivel) {
       alerta("aviso", "Sem exibição autorizada: " + (pub.motivo || "fora da seleção") +
         ". Solicite ao analista incluir sua confecção no painel Admin.");
-    } else if (ultimoErro && modo === "demo") {
-      alerta("aviso", "Modo demonstração: dados de exemplo carregados localmente. " +
-        (ultimoErro ? "API: " + ultimoErro : "Configure APPS_SCRIPT_URL e APPS_SCRIPT_TOKEN na Netlify."));
     } else {
       el("alertas").innerHTML = "";
     }
