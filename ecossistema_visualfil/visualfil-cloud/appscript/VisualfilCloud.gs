@@ -39,6 +39,16 @@ function doPost(e) {
 
     if (acao === 'ping') return _ok({ versao: VF_VERSAO, hora: new Date().toISOString() });
 
+    if (acao === 'vk_info') {
+      return _ok({
+        modulo: typeof vk_executar === 'function' ? 'KanbanUnificado' : 'AUSENTE',
+        versao: VF_VERSAO,
+        aviso: typeof vk_executar === 'function'
+          ? 'Módulo do Kanban carregado.'
+          : 'Cole KanbanUnificado.gs neste projeto e publique nova versão.'
+      });
+    }
+
     // Kanban unificado: mesma Web App, mesma planilha. Ações vk_* são
     // roteadas para o módulo KanbanUnificado.gs (funções com prefixo vk_).
     if (acao.indexOf('vk_') === 0 && typeof vk_executar === 'function') {

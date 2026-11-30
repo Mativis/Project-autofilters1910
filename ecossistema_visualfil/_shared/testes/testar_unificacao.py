@@ -31,6 +31,7 @@ class TestUnificacao(unittest.TestCase):
         self.assertIn("acao.indexOf('vk_')", cloud)
         self.assertIn("vk_responder(vk_executar(", cloud)
         self.assertIn("JSON.parse(p.payload) || {}).action", cloud)
+        self.assertIn("acao === 'vk_info'", cloud)
 
     def test_clientes_usam_prefixo(self):
         integracao = (RAIZ / "visualfil-cloud" / "integracao_kanban_visual.py").read_text(encoding="utf-8")
