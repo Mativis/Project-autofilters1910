@@ -38,6 +38,22 @@ function doPost(e) {
     var senha = String(p.cred_senha || p.senha || '').trim();
 
     if (acao === 'ping') return _ok({ versao: VF_VERSAO, hora: new Date().toISOString() });
+
+    if (acao === 'vk_info') {
+      return _ok({
+        modulo: typeof vk_executar === 'function' ? 'KanbanUnificado' : 'AUSENTE',
+        versao: VF_VERSAO,
+        aviso: typeof vk_executar === 'function'
+          ? 'Módulo do Kanban carregado.'
+          : 'Cole KanbanUnificado.gs neste projeto e publique nova versão.'
+      });
+    }
+
+    // Kanban unificado: ações vk_* são roteadas para KanbanUnificado.gs.
+    if (acao.indexOf('vk_') === 0 && typeof vk_executar === 'function') {
+      return vk_responder(vk_executar({ postData: { contents: JSON.stringify(p) } }, 'POST'));
+    }
+
     if (acao === 'inicializar') {
       var segredo = PropertiesService.getScriptProperties().getProperty('VF_SETUP_SECRET') || '';
       if (!segredo || String(p.setup_secret || '') !== segredo) {
@@ -240,10 +256,21 @@ function doGet(e) {
   try {
     var p = (e && e.parameter) ? e.parameter : {};
     var acao = String(p.action || '').toLowerCase();
+    if (!acao && p.payload) {
+      try { acao = String((JSON.parse(p.payload) || {}).action || '').toLowerCase(); }
+      catch (erroPayload) { acao = ''; }
+    }
     var callback = String(p.callback || '').trim();
 
     if (!acao || acao === 'ping') {
       return _saidaJson({ ok: true, versao: VF_VERSAO, nome: 'Visualfil Cloud API' }, callback);
+    }
+
+    if (acao.indexOf('vk_') === 0 && typeof vk_executar === 'function') {
+      if (!p.payload) {
+        return _saidaJson({ ok: false, erro: 'Ações vk_ exigem o parâmetro payload com JSON.' }, callback);
+      }
+      return vk_responder(vk_executar({ parameter: p }, 'GET'));
     }
 
     var auth = _resolverLeitura(p);
