@@ -21,8 +21,17 @@
  * Os XLSX ficam no Google Drive, em VisualfilCloud/<id da demanda>/<tipo>.xlsx
  */
 
-var VF_VERSAO = '1.4.0';
+var VF_VERSAO = '1.5.0';
 var VF_PASTA = 'VisualfilCloud';
+
+// Ações que só existem quando Barramento.gs está colado neste projeto.
+var VF_ACOES_BARRAMENTO = [
+  'publicacao_salvar', 'publicacao_ler', 'publicacao_historico',
+  'kanban_evento_salvar', 'eventos_listar', 'sincronizar_kanban',
+  'tokens_web_listar', 'token_web_salvar', 'token_web_excluir',
+  'demandas_admin', 'agregado_admin', 'barramento_saude',
+  'auditoria_salvar', 'auditoria_listar'
+];
 
 function doPost(e) {
   try {
@@ -52,6 +61,15 @@ function doPost(e) {
     // Kanban unificado: ações vk_* são roteadas para KanbanUnificado.gs.
     if (acao.indexOf('vk_') === 0 && typeof vk_executar === 'function') {
       return vk_responder(vk_executar({ postData: { contents: JSON.stringify(p) } }, 'POST'));
+    }
+
+    // Barramento entre os sistemas (mesmo projeto, token de servidor).
+    if (typeof _barramentoDespachar === 'function') {
+      var respostaBus = _barramentoDespachar(acao, p);
+      if (respostaBus) return respostaBus;
+    }
+    if (VF_ACOES_BARRAMENTO.indexOf(acao) >= 0 && typeof _barramentoDespachar !== 'function') {
+      return _ok({ ok: false, erro: 'Barramento.gs não está neste projeto do Apps Script (ou a implantação está desatualizada). Cole o arquivo e publique nova versão.' });
     }
 
     if (acao === 'inicializar') {

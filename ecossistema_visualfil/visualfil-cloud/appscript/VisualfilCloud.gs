@@ -24,6 +24,15 @@
 var VF_VERSAO = '1.5.0';
 var VF_PASTA = 'VisualfilCloud';
 
+// Ações que só existem quando Barramento.gs está colado neste projeto.
+var VF_ACOES_BARRAMENTO = [
+  'publicacao_salvar', 'publicacao_ler', 'publicacao_historico',
+  'kanban_evento_salvar', 'eventos_listar', 'sincronizar_kanban',
+  'tokens_web_listar', 'token_web_salvar', 'token_web_excluir',
+  'demandas_admin', 'agregado_admin', 'barramento_saude',
+  'auditoria_salvar', 'auditoria_listar'
+];
+
 function doPost(e) {
   try {
     var evt = e || {};
@@ -71,6 +80,12 @@ function doPost(e) {
     if (typeof _barramentoDespachar === 'function') {
       var respostaBus = _barramentoDespachar(acao, p);
       if (respostaBus) return respostaBus;
+    }
+
+    // Se a action é do barramento mas o módulo não está carregado, falha com
+    // instrução clara em vez de cair no "Usuário ou senha inválidos".
+    if (VF_ACOES_BARRAMENTO.indexOf(acao) >= 0 && typeof _barramentoDespachar !== 'function') {
+      return _ok({ ok: false, erro: 'Barramento.gs não está neste projeto do Apps Script (ou a implantação está desatualizada). Cole o arquivo e publique nova versão.' });
     }
 
     // Demais ações exigem login
