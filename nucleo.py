@@ -938,7 +938,7 @@ def aplicar_estilo_comum():
     )
     marca_sidebar = """
         [data-testid="stSidebar"]::before {
-            content: "Sistema de Confecção";
+            content: "";
             display: block;
             font-size: 1.05rem;
             font-weight: 800;
