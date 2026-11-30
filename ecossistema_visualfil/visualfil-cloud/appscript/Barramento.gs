@@ -26,6 +26,8 @@ var VF_BARRAMENTO_ACOES = {
   kanban_evento_salvar: 1,
   eventos_listar: 1,
   sincronizar_kanban: 1,
+  demandas_admin: 1,
+  agregado_admin: 1,
   auditoria_salvar: 1,
   auditoria_listar: 1,
   barramento_saude: 1
@@ -221,6 +223,21 @@ function _barramentoDespachar(acao, p) {
         token_leitura: token,
         aviso: token ? 'Token de leitura criado/atualizado para as confecções selecionadas.' : ''
       });
+    }
+
+    if (acao === 'demandas_admin') {
+      var ativas = _aba('DEMANDAS').getData().filter(function (d) {
+        return String(d.arquivada || '').toUpperCase() !== 'SIM';
+      });
+      return _ok({ demandas: ativas });
+    }
+
+    if (acao === 'agregado_admin') {
+      if (!String(p.demanda_id || '').trim()) throw new Error('Informe demanda_id.');
+      var respostaAgg = _acaoAgregadoLer({ demanda_id: String(p.demanda_id).trim() });
+      var conteudo = JSON.parse(respostaAgg.getContent());
+      if (!conteudo.ok) return _ok({ ok: false, erro: conteudo.erro || 'Falha ao ler agregado.' });
+      return _ok({ ok: true, payload: conteudo });
     }
 
     if (acao === 'publicacao_ler') {

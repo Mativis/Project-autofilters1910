@@ -160,11 +160,11 @@ async function chamar(action, dados) {
   if (modoDemo) return chamarDemo(action, dados);
 
   const tokenAdmin = env("VF_ADMIN_TOKEN");
-  const tokenLeitura = env("APPS_SCRIPT_TOKEN") || tokenAdmin;
 
-  if (action === "demandas") return appsGet({ action: "demandas", token: tokenLeitura });
-  if (action === "agregado") return appsGet({ action: "kanban", demanda_id: dados.demanda_id, token: tokenLeitura });
-  if (action === "barramento_saude") return appsGet({ action: "saude", token: tokenAdmin });
+  // Toda leitura do painel Admin usa o barramento com token de servidor.
+  // O canal GET público exige VF_READ_TOKEN e não deve ser usado pelo admin.
+  if (action === "demandas") return appsPost({ action: "demandas_admin", token: tokenAdmin });
+  if (action === "agregado") return appsPost({ action: "agregado_admin", token: tokenAdmin, demanda_id: dados.demanda_id });
   if (ACOES_BUS.has(action)) return appsPost({ action, token: tokenAdmin, ...dados });
   if (ACOES_TOKEN.has(action)) {
     return appsPost({

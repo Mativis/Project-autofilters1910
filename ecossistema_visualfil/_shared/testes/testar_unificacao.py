@@ -44,6 +44,15 @@ class TestUnificacao(unittest.TestCase):
         core = (RAIZ / "visual-kanban" / "static" / "js" / "core.js").read_text(encoding="utf-8")
         self.assertIn('"vk_" + String(action)', core)
 
+    def test_admin_usa_barramento_com_token_de_servidor(self):
+        admin = (RAIZ / "kanban-confeccao-netlify" / "netlify" / "functions" / "admin-api.mjs").read_text(encoding="utf-8")
+        self.assertIn('action: "demandas_admin"', admin)
+        self.assertIn('action: "agregado_admin"', admin)
+        self.assertNotIn('action: "saude"', admin)
+        barramento = (RAIZ / "visualfil-cloud" / "appscript" / "Barramento.gs").read_text(encoding="utf-8")
+        self.assertIn("demandas_admin: 1", barramento)
+        self.assertIn("agregado_admin: 1", barramento)
+
 
 if __name__ == "__main__":
     unittest.main()
