@@ -19,15 +19,10 @@ if cloud.logado():
         st.rerun()
 else:
     st.caption(
-        "Informe a URL do Web App do Visualfil Cloud e suas credenciais. "
-        "Os campos abaixo também podem vir de `st.secrets` / variáveis de ambiente."
+        "A URL do Web App vem somente dos secrets da plataforma (`vfcloud_url`) "
+        "e não é exibida. Informe suas credenciais abaixo."
     )
     with st.form("form_login"):
-        url = st.text_input(
-            "URL do Web App (…/exec)",
-            value=cloud.url(),
-            placeholder="https://script.google.com/macros/s/.../exec",
-        )
         col1, col2 = st.columns(2)
         with col1:
             usuario = st.text_input("Usuário", value=cloud.credenciais()[0])
@@ -37,7 +32,6 @@ else:
 
     if entrar:
         try:
-            cloud.configurar(url=url)
             resultado = cloud.login(usuario, senha)
             if resultado.get("ok"):
                 cloud.carregar_permissoes()
@@ -45,8 +39,9 @@ else:
                 st.rerun()
             else:
                 st.error(resultado.get("erro", "Falha no login."))
-        except Exception as erro:
-            st.error(f"Não foi possível conectar: {erro}")
+        except Exception:
+            # Não mostra a URL do Web App em mensagens de erro.
+            st.error("Não foi possível conectar. Verifique `vfcloud_url` nos secrets da plataforma.")
 
     with st.expander("Primeira instalação (admin)"):
         st.caption(

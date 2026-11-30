@@ -41,7 +41,7 @@ vfcloud_usuario = "admin"
 vfcloud_senha = "admin"
 ```
 
-Ou preencha URL/usuário/senha na própria tela de login (fica salvo na sessão).
+A URL do Web App **não é exibida nem digitada na tela**: ela é lida apenas dos secrets (`vfcloud_url`). Usuário/senha podem ser informados no login. Para o envio do Kanban pelo painel do Streamlit, use o secret `kanban_visual_url` (ou `vfcloud_url`).
 
 ## 4. Fluxo de uso
 

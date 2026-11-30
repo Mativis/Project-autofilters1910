@@ -12,7 +12,22 @@ Página estática (HTML/CSS/JS) no padrão do **Kanban de Confecção do Visualf
 
 Isso é rápido porque o front lê um JSON já agregado (não recalcula XLSX no navegador).
 
-## Configuração
+## Configuração (recomendada): Netlify Function proxy
+
+Para não expor token no frontend, use a Function intermediária:
+
+1. **Netlify > Project configuration > Environment variables**
+   - `APPS_SCRIPT_URL` = URL `/exec` do seu Apps Script
+   - `APPS_SCRIPT_TOKEN` = token de leitura (ex.: `VF_READ_TOKEN`)
+   - Garanta que o escopo inclua **Functions**.
+2. O frontend chama `/.netlify/functions/visualfil-api` (ou `/api/visualfil`, via redirect em `netlify.toml`).
+3. A Function **não injeta** token do servidor por padrão (`APPS_SCRIPT_INJECT_SERVER_TOKEN=false`), evitando expor dados admin em site público. Use token por confecção (`?token=...`) ou proteja o acesso antes de habilitar injeção server-side.
+
+Arquivos:
+- `netlify/functions/visualfil-api.mjs` - proxy server-side
+- `netlify.toml` - publish/functions/redirect
+
+## Configuração (alternativa): chamada direta
 
 Edite o bloco `window.VISUALFIL_CONFIG` no `index.html`:
 

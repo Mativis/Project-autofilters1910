@@ -286,9 +286,12 @@ def _post_json(url: str, payload: dict, timeout: int = 120) -> dict:
     if requests is None:
         raise RuntimeError("Dependência ausente: instale com `pip install requests`.")
     if not url:
-        raise RuntimeError("Informe a URL do Web App do Apps Script.")
+        raise RuntimeError("Configure a URL do Web App nos secrets da plataforma.")
 
-    resposta = requests.post(url, json=payload, timeout=timeout)
+    try:
+        resposta = requests.post(url, json=payload, timeout=timeout)
+    except requests.RequestException:
+        raise RuntimeError("Falha de comunicação com o Web App. Verifique a URL nos secrets da plataforma.") from None
     if resposta.status_code >= 400:
         raise RuntimeError(f"HTTP {resposta.status_code}: {resposta.text[:180]}")
 
@@ -370,6 +373,18 @@ def _config(nome_env: str, chave_secrets: str = "") -> str:
     return valor or os.getenv(nome_env, "")
 
 
+def _url_app_secrets() -> str:
+    """URL do Apps Script exclusivamente dos secrets da plataforma (nunca da tela/env)."""
+    for chave in ("kanban_visual_url", "vfcloud_url"):
+        try:
+            valor = str(st.secrets.get(chave, "") or "").strip()
+        except Exception:
+            valor = ""
+        if valor:
+            return valor.lstrip("=").strip().strip('"').strip("'")
+    return ""
+
+
 def render_enviar_kanban(df_kanban, key_prefix: str = "", df_filtrado=None) -> None:
     """Renderiza o painel de envio do Kanban (dentro de um expander).
 
@@ -377,14 +392,12 @@ def render_enviar_kanban(df_kanban, key_prefix: str = "", df_filtrado=None) -> N
     enviar somente esses pedidos e preservar os demais no Visual Kanban.
     """
     ss = st.session_state
-    k_url = _chave(key_prefix, "in_url")
     k_user = _chave(key_prefix, "in_user")
     k_senha = _chave(key_prefix, "in_senha")
     k_ultimo = _chave(key_prefix, "ultimo")
 
-    # Semeia os campos com st.secrets/env apenas uma vez; depois o widget manda.
-    if k_url not in ss:
-        ss[k_url] = _config("KANBAN_VISUAL_URL", "kanban_visual_url")
+    # A URL do Web App vem só dos secrets; usuário/senha podem vir do secrets/env.
+    url = _url_app_secrets()
     if k_user not in ss:
         ss[k_user] = _config("KANBAN_VISUAL_USER", "kanban_visual_user")
     if k_senha not in ss:
@@ -397,14 +410,8 @@ def render_enviar_kanban(df_kanban, key_prefix: str = "", df_filtrado=None) -> N
             "sinalizado pela confecção é **preservado**."
         )
 
-        col_url, col_user = st.columns([2.2, 1])
-        with col_url:
-            url = st.text_input(
-                "URL do AppScript (Web App)",
-                key=k_url,
-                placeholder="https://script.google.com/macros/s/.../exec",
-                help="Apps Script → Implantar → Nova implantação → App da Web.",
-            )
+        st.caption("🔒 URL do Web App configurada nos secrets da plataforma (não exibida).")
+        col_user, _ = st.columns([1, 1])
         with col_user:
             usuario = st.text_input(
                 "Usuário analista",
@@ -477,7 +484,7 @@ def render_enviar_kanban(df_kanban, key_prefix: str = "", df_filtrado=None) -> N
 
         if testar:
             if not url:
-                st.error("Informe a URL do AppScript.")
+                st.error("Configure `kanban_visual_url` (ou `vfcloud_url`) nos secrets da plataforma.")
             else:
                 try:
                     info = testar_conexao(url)
@@ -495,8 +502,10 @@ def render_enviar_kanban(df_kanban, key_prefix: str = "", df_filtrado=None) -> N
                     st.error(f"Falha na conexão: {erro}")
 
         if enviar:
-            if not url or not usuario or not senha:
-                st.error("Preencha URL, usuário e senha.")
+            if not url:
+                st.error("Configure `kanban_visual_url` (ou `vfcloud_url`) nos secrets da plataforma.")
+            elif not usuario or not senha:
+                st.error("Preencha usuário e senha.")
             elif base is None or getattr(base, "empty", True):
                 st.warning("Nenhum pedido para enviar.")
             else:

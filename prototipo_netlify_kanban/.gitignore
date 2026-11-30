@@ -1,0 +1,8 @@
+# Segredos locais - não commitar
+.env
+.env.*
+!.env.example
+
+# Cache/artefatos locais
+.netlify/
+node_modules/

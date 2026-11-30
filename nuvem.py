@@ -147,9 +147,7 @@ def _secrets(nome: str) -> str:
 
 
 def configurar(url: str = "", usuario: str = "", senha: str = "") -> None:
-    """Grava a configuração do Web App na sessão."""
-    if url:
-        st.session_state[CHAVE_URL] = url.strip()
+    """Grava credenciais na sessão. A URL do Web App vem apenas dos secrets."""
     if usuario:
         st.session_state[CHAVE_USER] = usuario.strip()
     if senha:
@@ -157,12 +155,9 @@ def configurar(url: str = "", usuario: str = "", senha: str = "") -> None:
 
 
 def url() -> str:
-    return str(
-        st.session_state.get(CHAVE_URL)
-        or _secrets("vfcloud_url")
-        or os.getenv("VFCLOUD_URL", "")
-        or ""
-    ).strip()
+    """URL do Web App: exclusivamente dos secrets da plataforma (nunca da tela/env)."""
+    raw = str(_secrets("vfcloud_url") or "").strip().lstrip("=").strip().strip('"').strip("'")
+    return raw
 
 
 def credenciais() -> tuple[str, str]:
@@ -187,7 +182,7 @@ def call(action: str, usuario: str = "", senha: str = "", timeout: int = 180, **
         raise RuntimeError("Dependência ausente: instale `requests`.")
     endpoint = url()
     if not endpoint:
-        raise RuntimeError("Informe a URL do Web App do Visualfil Cloud.")
+        raise RuntimeError("Configure `vfcloud_url` nos secrets da plataforma.")
     u, s = credenciais()
     extras = dict(dados)
     alvo = extras.pop("usuario_alvo", None)
@@ -203,7 +198,11 @@ def call(action: str, usuario: str = "", senha: str = "", timeout: int = 180, **
     }
     if alvo is not None:
         payload["usuario"] = alvo
-    resposta = requests.post(endpoint, json=payload, timeout=timeout)
+    try:
+        resposta = requests.post(endpoint, json=payload, timeout=timeout)
+    except requests.RequestException:
+        # Não expõe a URL do Web App em mensagens de erro/streamlit.
+        raise RuntimeError("Falha de comunicação com o Web App. Verifique os secrets da plataforma.") from None
     if resposta.status_code >= 400:
         raise RuntimeError(f"HTTP {resposta.status_code}: {resposta.text[:200]}")
     try:

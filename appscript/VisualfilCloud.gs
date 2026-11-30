@@ -256,7 +256,17 @@ function doGet(e) {
 
     if (acao === 'kanban' || acao === 'agregado') {
       var demanda = String(p.demanda_id || p.demanda || '').trim();
-      if (!demanda) return _saidaJson({ ok: false, erro: 'Informe demanda_id.' }, callback);
+      if (!demanda) {
+        var aggs = _aba('AGREGADOS').getData();
+        var demandasAtivas = {};
+        _aba('DEMANDAS').getData().forEach(function (d) {
+          if (String(d.arquivada || 'NAO') !== 'SIM') demandasAtivas[String(d.id || '')] = d;
+        });
+        aggs = aggs.filter(function (a) { return !!demandasAtivas[String(a.demanda_id || '')]; });
+        aggs.sort(function (a, b) { return String(b.atualizado_em || '').localeCompare(String(a.atualizado_em || '')); });
+        if (aggs.length) demanda = String(aggs[0].demanda_id || '').trim();
+      }
+      if (!demanda) return _saidaJson({ ok: false, erro: 'Nenhuma demanda com pré-agregação encontrada. Processe/publique uma demanda no Reflex.' }, callback);
       var res = _acaoAgregadoLer({ demanda_id: demanda });
       var payload = JSON.parse(res.getContent());
       if (payload.ok && auth.tipo === 'conf' && (auth.confeccoes || []).length) {

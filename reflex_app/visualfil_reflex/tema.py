@@ -56,7 +56,7 @@ FONTE = "Inter, ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, sans-
 NAV: list[tuple[str, list[tuple[str, str, str, str]]]] = [
     ("OPERAÇÃO", [
         ("Kanban Online", "/kanban", "layout-dashboard", "kanban-online"),
-        ("Kanban Confecção (Offline)", "/kanban-offline", "clipboard-list", "kanban-offline"),
+        ("Pedidos por confecção", "/kanban-offline", "clipboard-list", "kanban-offline"),
     ]),
     ("ANÁLISE", [
         ("Compra sugerida", "/compra", "shopping-cart", "compra"),

@@ -275,10 +275,20 @@ def montar_offline(
         avisos.append("Estoque.xlsx sem coluna 'Saldo 2' — Q.E. será zero.")
 
     mapa_saldo2 = saldo2_por_codigo(est)
+    codigos_neg = {c for c, v in mapa_saldo2.items() if v < 0}
     marcas = dict(zip(est["_cod"], est.get("Marca", pd.Series(dtype=str))))
     qtdret_col = "QtdRet" if "QtdRet" in ped.columns else (
         "Qtd Ret" if "Qtd Ret" in ped.columns else None
     )
+
+    # Kanban de Confecção: apenas pedidos cujo código tem Saldo 2 negativo no estoque.
+    ped = ped[ped["_cod"].isin(codigos_neg)].copy()
+    if ped.empty:
+        avisos.append("Nenhum pedido encontrado para os códigos com Saldo 2 negativo no Estoque.")
+        return {"cards": [], "kpis": {}, "resumo_classificacao": [],
+                "resumo_confeccao": [], "avisos": avisos, "total_qe": 0,
+                "codigos_negativos": len(codigos_neg), "retornos": "—", "saldo2_map": mapa_saldo2}
+
     qtdret = (pd.to_numeric(ped[qtdret_col], errors="coerce").fillna(0)
               if qtdret_col else pd.Series(0.0, index=ped.index))
     qtd = pd.to_numeric(ped["Qtd"], errors="coerce").fillna(0)

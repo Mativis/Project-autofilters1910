@@ -36,7 +36,7 @@ from . import dados, tema
 
 def api(action: str, _usuario: str = "", _senha: str = "", **params: Any) -> dict:
     """Chama o Web App. ``cred_*`` = quem chama; ``usuario`` = alvo (admin)."""
-    url = os.getenv("VFCLOUD_URL", "")
+    url = os.getenv("VFCLOUD_URL", "").strip().lstrip("=").strip().strip('"').strip("'")
     if not url:
         return {"ok": False, "erro": "Configure VFCLOUD_URL no arquivo run.bat (URL do Web App)."}
     extras = dict(params)
@@ -53,9 +53,15 @@ def api(action: str, _usuario: str = "", _senha: str = "", **params: Any) -> dic
     }
     if alvo is not None:
         corpo["usuario"] = alvo
-    resposta = requests.post(url, json=corpo, timeout=180)
-    resposta.raise_for_status()
-    return resposta.json()
+    try:
+        resposta = requests.post(url, json=corpo, timeout=180)
+        resposta.raise_for_status()
+        return resposta.json()
+    except requests.RequestException:
+        # Não devolve a URL do Web App em mensagens de erro.
+        return {"ok": False, "erro": "Falha de comunicação com o Web App. Verifique VFCLOUD_URL."}
+    except ValueError:
+        return {"ok": False, "erro": "Resposta inválida do Web App."}
 
 
 def ler_xlsx(conteudo: bytes) -> pd.DataFrame:
@@ -584,7 +590,7 @@ class State(rx.State):
             self.compra_itens, self.compra_resumo, self.total_compra = dados.montar_compra(est, catalogo)
             self.capacidade = dados.montar_capacidade(prod)
             self.por_confeccao = dados.agrupar(self.pedidos, "Confecção")
-            self.por_status = dados.agrupar(self.pedidos, "Prioridade")
+            self.por_status = dados.agrupar(self.pedidos, "status") if any(p.get("status") for p in self.pedidos) else dados.agrupar(self.pedidos, "classificacao") if any(p.get("classificacao") for p in self.pedidos) else dados.agrupar(self.pedidos, "Prioridade")
             self.por_prioridade = dados.agrupar(self.pedidos, "Prioridade")
 
             # Kanban de Confecção rico (mesma regra do offline) para consumo web/Netlify.
@@ -1014,6 +1020,49 @@ class State(rx.State):
         return [c for c in self.off_filtrados if c.get("status") == "Entregue"][:self.off_limite]
 
     @rx.var
+    def off_conf_resumo(self) -> dict:
+        cards = self.off_cards_confeccao_view
+        qtd = sum(int(c.get("qtd", 0) or 0) for c in cards)
+        ret = sum(int(c.get("retornado", 0) or 0) for c in cards)
+        return {
+            "pedidos": len(cards),
+            "unidades": sum(int(c.get("saldo", 0) or 0) for c in cards),
+            "qe": sum(int(c.get("qe", 0) or 0) for c in cards),
+            "atrasado": sum(1 for c in cards if c.get("prioridade") == "Atrasado"),
+            "alta": sum(1 for c in cards if c.get("prioridade") == "Alta"),
+            "media": sum(1 for c in cards if c.get("prioridade") == "Média"),
+            "baixa": sum(1 for c in cards if c.get("prioridade") == "Baixa"),
+            "retornado": ret,
+            "qtd": qtd,
+            "retorno_pct": round(ret / qtd * 100, 1) if qtd else 0,
+            "rast_aguardando_producao": sum(int(c.get("saldo", 0) or 0) for c in cards if c.get("classificacao") == "Aguardando produção"),
+            "rast_aguardando_saldo": sum(int(c.get("saldo", 0) or 0) for c in cards if c.get("classificacao") == "Aguardando saldo"),
+            "rast_aguardando_envio": sum(int(c.get("saldo", 0) or 0) for c in cards if c.get("classificacao") == "Aguardando envio"),
+            "rast_enviado_parcial": sum(int(c.get("saldo", 0) or 0) for c in cards if c.get("classificacao") == "Enviado (parcial)"),
+            "rast_concluido": sum(int(c.get("saldo", 0) or 0) for c in cards if c.get("classificacao") == "Concluído"),
+        }
+
+    @rx.var
+    def off_cards_confeccao_view(self) -> list[dict]:
+        conf = self.off_confeccao
+        cards = self.off_filtrados
+        if conf and conf != "Todas":
+            cards = [c for c in cards if str(c.get("confeccao", "")) == conf]
+        return cards
+
+    @rx.var
+    def off_cards_confeccao_tabela(self) -> list[dict]:
+        return self.off_cards_confeccao_view[:self.off_limite]
+
+    @rx.var
+    def off_confeccoes_visiveis(self) -> list[str]:
+        confs = sorted({str(c.get("confeccao", "") or "Sem confecção") for c in self.off_filtrados})
+        if self.off_confeccao and self.off_confeccao != "Todas":
+            confs = [c for c in confs if c == self.off_confeccao]
+        return confs
+
+
+    @rx.var
     def off_pode_mostrar_mais(self) -> bool:
         return any(
             sum(c.get("status") == s for c in self.off_filtrados) > self.off_limite
@@ -1334,14 +1383,7 @@ def movimentos_off(cartao: rx.Component) -> rx.Component:
 
 
 def cartao_off(cartao: rx.Component) -> rx.Component:
-    saldo = cartao["saldo"].to(float)
-    total = cartao["qtd_pronta"].to(float) + cartao["qtd_quebra"].to(float)
-    progresso = rx.cond(
-        saldo > 0,
-        rx.cond(total > saldo, 100, total / saldo * 100),
-        0,
-    )
-    return rx.box(
+    return tema.superficie(
         rx.vstack(
             rx.hstack(
                 rx.checkbox(
@@ -1349,88 +1391,36 @@ def cartao_off(cartao: rx.Component) -> rx.Component:
                     on_change=lambda v: State.selecionar_off(cartao["chave"], v),
                     size="1",
                 ),
-                rx.text(f"#{cartao['pedido']}", size="2", weight="bold", color=tema.C["text"]),
-                rx.spacer(),
-                rx.badge(
-                    cartao["dias"],
-                    color_scheme=rx.match(
-                        cartao["prioridade"],
-                        ("Atrasado", "red"), ("Alta", "amber"), ("Média", "blue"),
-                        ("Baixa", "gray"), "gray",
-                    ),
-                    variant="soft", size="1", radius="full",
-                ),
-                spacing="2", width="100%", align_items="center",
-            ),
-            rx.text(cartao["item"], size="2", line_clamp="2", weight="medium"),
-            rx.hstack(
-                tema.chip(cartao["codigo"], tema.C["info"]),
-                tema.chip(cartao["marca"], tema.C["muted"]),
+                rx.text(cartao["pedido"], size="2", weight="bold", color=tema.C["text"]),
                 rx.spacer(),
                 tema.prioridade_chip(cartao["prioridade"]),
-                spacing="1", width="100%", wrap="wrap",
+                spacing="2", width="100%", align_items="center",
+            ),
+            rx.text(cartao["item"], size="2", color=tema.C["text"], line_clamp="2"),
+            rx.hstack(
+                tema.chip(cartao["codigo"], tema.C["info"]),
+                rx.spacer(),
+                rx.text("Saldo", size="1", color=tema.C["muted"]),
+                rx.text(cartao["saldo"], size="2", weight="bold"),
+                rx.cond(cartao["qe"].to(int) > 0, tema.chip("Q.E " + cartao["qe"].to(str), tema.C["danger"]), rx.fragment()),
+                spacing="2", width="100%", wrap="wrap", align_items="center",
             ),
             rx.hstack(
-                rx.text("Saldo ", size="1", color=tema.C["muted"]),
-                rx.text(cartao["saldo"], size="2", weight="bold"),
-                rx.text(" un.", size="1", color=tema.C["muted"]),
+                rx.text("Entrega: ", size="1", color=tema.C["muted"]),
+                rx.text(cartao["entrega"], size="1"),
                 rx.spacer(),
-                rx.cond(
-                    cartao["qe"].to(float) > 0,
-                    tema.chip(f"Q.E {cartao['qe']}", tema.C["danger"]),
-                    rx.fragment(),
-                ),
-                spacing="1", width="100%",
-            ),
-            rx.cond(
-                cartao["entrega"] != "—",
-                rx.hstack(
-                    rx.icon("calendar-days", size=12, color=tema.C["muted"]),
-                    rx.text("Entrega ", size="1", color=tema.C["muted"]),
-                    rx.text(cartao["entrega"], size="1"),
-                    spacing="1",
-                ),
-                rx.fragment(),
-            ),
-            rx.cond(
-                total > 0,
-                rx.vstack(
-                    tema.barra(progresso, 100, tema.CORES_STATUS["Pronto"]),
-                    rx.text(
-                        f"Prontas {cartao['qtd_pronta']} · Quebra {cartao['qtd_quebra']}",
-                        size="1", color=tema.C["muted"],
-                    ),
-                    spacing="1", width="100%",
-                ),
-                rx.fragment(),
+                rx.text(cartao["classificacao"], size="1", color=tema.C["muted_2"]),
+                spacing="2", width="100%", align_items="center",
             ),
             rx.hstack(
                 movimentos_off(cartao),
-                rx.button(
-                    rx.icon("circle-dot-dashed", size=14),
-                    size="1", variant="soft", color_scheme="violet",
-                    on_click=State.abrir_parcial(cartao["chave"]),
-                    title="Registrar produção parcial",
-                ),
+                rx.button(rx.icon("circle-dot-dashed", size=14), size="1", variant="soft", color_scheme="violet", on_click=State.abrir_parcial(cartao["chave"]), title="Produção parcial"),
                 spacing="1", width="100%",
-            ),
-            rx.cond(
-                cartao["status_em"],
-                rx.text(
-                    f"{cartao['status_por']} · {cartao['status_em']}",
-                    size="1", color=tema.C["muted"],
-                ),
-                rx.fragment(),
             ),
             spacing="2", width="100%",
         ),
-        background=tema.C["surface"],
-        border=f"1px solid {tema.C['border']}",
-        border_left=f"3px solid {cor_status_var(cartao['status'])}",
-        border_radius="14px",
-        padding="0.9rem",
-        class_name="vf-card",
-        width="100%",
+        padding="0.85rem",
+        class_name="vf-surface vf-card",
     )
 
 
@@ -1780,54 +1770,168 @@ def sem_acesso_page() -> rx.Component:
     )
 
 
-@rx.page(route="/kanban-offline", title="Kanban de Confecção (offline) — Visualfil",
-         on_load=State.iniciar_offline)
-def kanban_offline_page() -> rx.Component:
-    return tema.shell(
+def _cabecalho_kb() -> rx.Component:
+    return rx.box(
         rx.vstack(
-            rx.cond(
-                State.off_pronto,
-                rx.vstack(
-                    tema.superficie(
-                        rx.hstack(
-                            rx.icon("hard-drive-download", size=18, color=tema.C["success"]),
-                            rx.text("Dados locais carregados", size="2", weight="bold"),
-                            rx.text(State.off_ped_nome + " · " + State.off_est_nome,
-                                    size="1", color=tema.C["muted"]),
-                            rx.spacer(),
-                            rx.button("Trocar arquivos", size="1", variant="soft",
-                                      on_click=State.limpar_offline),
-                            spacing="2", width="100%", align_items="center",
-                        ),
-                        padding="0.7rem", background=tema.C["success_soft"],
-                        border_color="#bbf7d0",
-                    ),
-                    kpis_off(),
-                    filtros_off(),
-                    barra_lote_off(),
-                    painel_parcial_off(),
-                    quadro_off(),
-                    resumos_off(),
-                    rx.hstack(
-                        botao("Exportar CSV", "file-down", State.exportar_csv_off, "soft"),
-                        rx.button("Imprimir / PDF", on_click=rx.call_script("window.print()"),
-                                  variant="soft", color_scheme="gray", icon="printer"),
-                        rx.spacer(),
-                        rx.foreach(
-                            State.off_avisos,
-                            lambda aviso: tema.chip(aviso, tema.C["warning"]),
-                        ),
-                        spacing="2", width="100%", wrap="wrap",
-                    ),
-                    spacing="3", width="100%",
-                ),
-                upload_off(),
+            rx.heading("📋 Kanban de Confecção", size="8", color="white", weight="bold"),
+            rx.text("Gestão visual de pedidos por confecção com controle de prioridade e quantidade emergencial", color="rgba(255,255,255,.92)", size="3"),
+            spacing="1", align_items="start",
+        ),
+        background="linear-gradient(135deg, #6366f1 0%, #8b5cf6 50%, #a855f7 100%)",
+        border_radius="16px", padding="2rem 2.5rem", width="100%",
+        box_shadow="0 20px 60px -20px rgba(99,102,241,.6)",
+    )
+
+
+def _legenda_kb() -> rx.Component:
+    def item(cor, txt):
+        return rx.hstack(rx.box(width="8px", height="8px", border_radius="50%", background=cor), rx.text(txt, size="2", weight="medium"), spacing="2", padding="0.4rem 0.9rem", border_radius="999px", background="white", border=f"1px solid {tema.C['border']}")
+
+    return rx.hstack(
+        item("#dc2626", "Atrasado"),
+        item("#ef4444", "Alta"),
+        item("#f59e0b", "Média"),
+        item("#22c55e", "Baixa"),
+        spacing="2", wrap="wrap",
+    )
+
+
+def _metricas_kb() -> rx.Component:
+    return rx.grid(
+        tema.kpi("Total de Pedidos", State.off_kpis.get("pedidos", 0), "filtrados", "package", tema.C["primary"]),
+        tema.kpi("Confecções", State.off_kpis.get("confeccoes", 0), "ativas", "factory", tema.C["violet"]),
+        tema.kpi("Atrasado", State.off_kpis.get("atrasado", 0), "ação imediata", "triangle-alert", tema.C["danger"]),
+        tema.kpi("Alta", State.off_kpis.get("alta", 0), "prioridade", "flame", "#ef4444"),
+        tema.kpi("Média", State.off_kpis.get("media", 0), "acompanhamento", "clock", tema.C["warning"]),
+        tema.kpi("Baixa", State.off_kpis.get("baixa", 0), "estável", "check-circle", tema.C["success"]),
+        columns=rx.breakpoints(initial="2", md="3", xl="6"), spacing="3", width="100%",
+    )
+
+
+def _filtros_kb() -> rx.Component:
+    return tema.superficie(
+        rx.vstack(
+            rx.hstack(rx.icon("sliders-horizontal", size=18, color=tema.C["primary"]), rx.text("Filtros", size="3", weight="bold"), spacing="2", align_items="center"),
+            rx.grid(
+                campo("Confecção", rx.select(State.off_opcoes_confeccao, value=State.off_confeccao, on_change=State.set_off_confeccao, width="100%")),
+                campo("Prioridade", rx.select(State.off_opcoes_prioridade, value=State.off_prioridade, on_change=State.set_off_prioridade, width="100%")),
+                campo("Visão", rx.select(["Todos", "Futuros", "Abertos", "Concluídos"], value=State.off_segmento, on_change=State.set_off_segmento, width="100%")),
+                campo("Ordem", rx.select(["Entrega", "Prioridade", "Quantidade", "Pedido"], value=State.off_ordem, on_change=State.set_off_ordem, width="100%")),
+                campo("Fator Q.E", rx.input(type="number", step="0.05", min="1", max="3", value=State.off_fator.to(str), on_change=State.set_off_fator, width="100%")),
+                campo("Busca", rx.input(placeholder="Código, item, pedido, marca...", value=State.off_termo, on_change=State.set_off_termo, width="100%")),
+                columns=rx.breakpoints(initial="1", sm="2", lg="3", xl="6"), spacing="3", width="100%",
             ),
-            width="100%", spacing="0",
+            rx.hstack(
+                rx.checkbox("Desconsiderar Saldo ≤ 4% da Qtd", checked=State.off_desconsiderar_baixo, on_change=State.set_off_baixo),
+                rx.checkbox("Ocultar entregues", checked=State.off_ocultar_entregues, on_change=State.set_off_ocultar),
+                rx.spacer(),
+                botao("Exportar CSV", "file-down", State.exportar_csv_off, "soft", "2", "gray"),
+                rx.button(rx.hstack(rx.icon("printer", size=14), rx.text("Imprimir / PDF"), spacing="2"), on_click=rx.call_script("window.print()"), variant="soft", color_scheme="gray", size="2"),
+                spacing="3", width="100%", wrap="wrap", align_items="center",
+            ),
+            spacing="4", width="100%",
+        ),
+    )
+
+
+def _resumo_conf_card(conf: str) -> rx.Component:
+    cards = State.off_filtrados
+    # For each conf card in list, we render using foreach over off_confeccoes_visiveis and compute per conf via rx vars is tricky;
+    # use a compact per-conf summary by filtering in a component built from State.off_conf_resumo when single conf, else generic.
+    return rx.fragment()
+
+
+def _tabela_conf() -> rx.Component:
+    colunas = ["pedido", "codigo", "item", "marca", "qtd", "retornado", "saldo", "qe", "entrega", "prioridade", "classificacao", "status"]
+    return tema.tabela(State.off_cards_confeccao_tabela, colunas, "520px")
+
+
+@rx.page(route="/kanban-offline", title="Kanban de Confecção - Visualfil", on_load=State.iniciar_offline)
+def kanban_offline_page() -> rx.Component:
+    resumo = State.off_conf_resumo
+    return tema.shell(
+        rx.cond(
+            State.off_pronto,
+            rx.vstack(
+                _cabecalho_kb(),
+                _legenda_kb(),
+                _metricas_kb(),
+                _filtros_kb(),
+                tema.superficie(
+                    rx.vstack(
+                        rx.hstack(
+                            rx.hstack(rx.icon("factory", size=18, color=tema.C["primary"]), rx.text(rx.cond(State.off_confeccao != "Todas", State.off_confeccao, "Todas as confecções"), weight="bold", size="4"), spacing="2", align_items="center"),
+                            rx.spacer(),
+                            tema.chip(State.off_cards_confeccao_view.length().to(str) + " pedido(s)", tema.C["info"]),
+                            tema.chip(resumo["unidades"].to(str) + " un.", tema.C["violet"]),
+                            tema.chip("Q.E " + resumo["qe"].to(str), tema.C["danger"]),
+                            spacing="2", wrap="wrap", align_items="center",
+                        ),
+                        rx.hstack(
+                            tema.chip("Atrasado " + resumo["atrasado"].to(str), "#dc2626"),
+                            tema.chip("Alta " + resumo["alta"].to(str), "#ef4444"),
+                            tema.chip("Média " + resumo["media"].to(str), "#f59e0b"),
+                            tema.chip("Baixa " + resumo["baixa"].to(str), "#22c55e"),
+                            rx.spacer(),
+                            rx.text("Retorno " + resumo["retornado"].to(str) + " de " + resumo["qtd"].to(str) + " un.", size="2", color=tema.C["muted"]),
+                            spacing="2", wrap="wrap", width="100%", align_items="center",
+                        ),
+                        rx.hstack(
+                            rx.text("Rastreabilidade:", size="2", weight="bold", color=tema.C["text"]),
+                            tema.chip("Aguardando produção " + resumo["rast_aguardando_producao"].to(str), "#0284c7"),
+                            tema.chip("Aguardando saldo " + resumo["rast_aguardando_saldo"].to(str), "#d97706"),
+                            tema.chip("Aguardando envio " + resumo["rast_aguardando_envio"].to(str), "#7c3aed"),
+                            tema.chip("Enviado parcial " + resumo["rast_enviado_parcial"].to(str), "#2563eb"),
+                            tema.chip("Concluído " + resumo["rast_concluido"].to(str), "#059669"),
+                            spacing="2", wrap="wrap", align_items="center",
+                        ),
+                        spacing="3", width="100%",
+                    ),
+                ),
+                barra_lote_off(),
+                painel_parcial_off(),
+                rx.tabs(
+                    rx.tabs.list(rx.tabs.trigger("Planilha", value="planilha"), rx.tabs.trigger("Quadro operacional", value="quadro")),
+                    rx.tabs.content(
+                        painel("Planilha de pedidos", _tabela_conf(), subtitulo="Uma linha por item, com Q.E. recalculada conforme filtro/confecção."),
+                        value="planilha", padding_top="1rem", width="100%",
+                    ),
+                    rx.tabs.content(
+                        rx.vstack(quadro_off(), resumos_off(), spacing="4", width="100%"),
+                        value="quadro", padding_top="1rem", width="100%",
+                    ),
+                    default_value="planilha", width="100%",
+                ),
+                spacing="4", width="100%",
+            ),
+            rx.vstack(
+                _cabecalho_kb(),
+                tema.superficie(
+                    rx.vstack(
+                        rx.hstack(rx.icon("upload", size=20, color=tema.C["primary"]), rx.text("Carregar arquivos", size="4", weight="bold"), spacing="2", align_items="center"),
+                        rx.text("Envie Pedidos.xlsx e Estoque.xlsx. O processamento é local no navegador/servidor da sessão e não envia dados para terceiros.", size="2", color=tema.C["muted"]),
+                        rx.upload(
+                            rx.vstack(rx.icon("cloud-upload", size=32, color=tema.C["primary"]), rx.text("Arraste os arquivos aqui ou clique para selecionar", weight="medium"), rx.text("Pedidos.xlsx + Estoque.xlsx", size="1", color=tema.C["muted"]), spacing="2", align_items="center", padding="2rem"),
+                            id="upload_kb_off", multiple=True, accept={".xlsx": ["application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"], ".xls": ["application/vnd.ms-excel"]},
+                            on_drop=State.carregar_offline(rx.upload_files(upload_id="upload_kb_off")),
+                            border=f"2px dashed {tema.C['border_strong']}", border_radius="14px", background=tema.C["surface_alt"], width="100%",
+                        ),
+                        rx.hstack(
+                            rx.cond(State.off_ped_nome != "", tema.chip("Pedidos: " + State.off_ped_nome, tema.C["success"]), tema.chip("Pedidos: aguardando", tema.C["muted"])),
+                            rx.cond(State.off_est_nome != "", tema.chip("Estoque: " + State.off_est_nome, tema.C["success"]), tema.chip("Estoque: aguardando", tema.C["muted"])),
+                            rx.spacer(),
+                            rx.cond(State.off_processando, rx.hstack(rx.spinner(size="2"), rx.text("Processando...", size="2"), spacing="2"), rx.fragment()),
+                            spacing="2", width="100%", wrap="wrap", align_items="center",
+                        ),
+                        spacing="4", width="100%",
+                    ),
+                ),
+                spacing="4", width="100%",
+            ),
         ),
         ativa="kanban-offline",
         titulo_pagina="Kanban de Confecção",
-        subtitulo="Quadro operacional offline — upload local, sem envio de dados",
+        subtitulo="Gestão visual de pedidos por confecção com controle de prioridade e Q.E.",
         state=State,
         acoes=tema.chip("Offline", tema.C["success"]),
     )
@@ -1902,33 +2006,61 @@ def compra_page() -> rx.Component:
     )
 
 
-@rx.page(route="/dashboards", title="Dashboards — Visualfil", on_load=State.iniciar_dashboards)
+@rx.page(route="/dashboards", title="Dashboards - Visualfil", on_load=State.iniciar_dashboards)
 def dashboards_page() -> rx.Component:
     return tema.shell(
         rx.vstack(
             seletor_demanda(),
             rx.grid(
                 tema.kpi("Pedidos no quadro", State.pedidos.length(), "na demanda", "package"),
-                tema.kpi("Confecções", State.por_confeccao.length(), "com pedidos", "users", tema.C["info"]),
-                tema.kpi("Faixas de prioridade", State.por_prioridade.length(), "Atrasado a Baixa", "gauge", tema.C["warning"]),
-                columns=rx.breakpoints(initial="1", sm="3"),
-                spacing="3", width="100%",
+                tema.kpi("Confecções", State.por_confeccao.length(), "com pedidos", "factory", tema.C["violet"]),
+                tema.kpi("Faixas de prioridade", State.por_prioridade.length(), "distribuição", "gauge", tema.C["warning"]),
+                tema.kpi("Compra sugerida", State.total_compra, "unidades", "shopping-cart", tema.C["danger"]),
+                columns=rx.breakpoints(initial="1", sm="2", xl="4"), spacing="3", width="100%",
             ),
-            painel("Por confecção", tema.tabela(
-                State.por_confeccao, ["Grupo", "Pedidos", "Unidades"], "300px")),
             rx.grid(
-                painel("Por prioridade", tema.tabela(
-                    State.por_prioridade, ["Grupo", "Pedidos", "Unidades"], "240px")),
-                painel("Por status", tema.tabela(
-                    State.por_status, ["Grupo", "Pedidos", "Unidades"], "240px")),
-                columns=rx.breakpoints(initial="1", lg="2"),
-                spacing="3", width="100%",
+                painel(
+                    "Pedidos por confecção",
+                    rx.cond(
+                        State.por_confeccao.length() > 0,
+                        rx.recharts.bar_chart(
+                            rx.recharts.cartesian_grid(stroke_dasharray="3 3"),
+                            rx.recharts.x_axis(data_key="Grupo", tick={"fontSize": 11}),
+                            rx.recharts.y_axis(tick={"fontSize": 11}),
+                            rx.recharts.tooltip(),
+                            rx.recharts.bar(data_key="Pedidos", fill=tema.C["primary"], radius=[6,6,0,0]),
+                            data=State.por_confeccao, height=280, width="100%",
+                        ),
+                        tema.vazio("Carregue uma demanda para ver os gráficos.", "chart-column"),
+                    ),
+                ),
+                painel(
+                    "Prioridade",
+                    rx.cond(
+                        State.por_prioridade.length() > 0,
+                        rx.recharts.bar_chart(
+                            rx.recharts.cartesian_grid(stroke_dasharray="3 3"),
+                            rx.recharts.x_axis(data_key="Grupo", tick={"fontSize": 11}),
+                            rx.recharts.y_axis(tick={"fontSize": 11}),
+                            rx.recharts.tooltip(),
+                            rx.recharts.bar(data_key="Pedidos", fill="#f59e0b", radius=[6,6,0,0]),
+                            data=State.por_prioridade, height=280, width="100%",
+                        ),
+                        tema.vazio("Sem dados de prioridade.", "chart-column"),
+                    ),
+                ),
+                columns=rx.breakpoints(initial="1", lg="2"), spacing="3", width="100%",
             ),
-            spacing="3", width="100%",
+            rx.grid(
+                painel("Detalhe por confecção", tema.tabela(State.por_confeccao, ["Grupo", "Pedidos", "Unidades"], "260px")),
+                painel("Detalhe por prioridade", tema.tabela(State.por_prioridade, ["Grupo", "Pedidos", "Unidades"], "260px")),
+                columns=rx.breakpoints(initial="1", lg="2"), spacing="3", width="100%",
+            ),
+            spacing="4", width="100%",
         ),
         ativa="dashboards",
         titulo_pagina="Dashboards de pedidos",
-        subtitulo="Volume e urgência por confecção, status e prioridade",
+        subtitulo="Indicadores visuais por confecção e prioridade",
         state=State,
     )
 
