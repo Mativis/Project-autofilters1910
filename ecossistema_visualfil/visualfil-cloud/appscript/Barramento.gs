@@ -173,6 +173,12 @@ function _barramentoDespachar(acao, p) {
   var auth = _barramentoAutorizar(p);
   if (!auth.ok) return _ok({ ok: false, erro: auth.erro });
 
+  // Instalações antigas podem ter as abas sem cabeçalho: o _aba() cria a aba
+  // vazia e o salvar não grava coluna alguma. Corrige automaticamente.
+  try {
+    if (_aba('PUBLICACOES').cabecalhos().indexOf('demanda_id') < 0) _barramentoInicializar();
+  } catch (erroInit) {}
+
   try {
     if (acao === 'publicacao_salvar') {
       var demanda = String(p.demanda_id || '').trim();
@@ -438,6 +444,9 @@ function _barramentoMesclarEventos(payload) {
 function _barramentoGet(acao, p, callback) {
   p = p || {};
   if (acao === 'publicacao') {
+    try {
+      if (_aba('PUBLICACOES').cabecalhos().indexOf('demanda_id') < 0) _barramentoInicializar();
+    } catch (erroInit) {}
     var auth = _resolverLeitura(p);
     if (!auth.ok) return _saidaJson({ ok: false, erro: auth.erro }, callback);
     var pub = _barramentoPublicacaoAtiva();
