@@ -322,7 +322,7 @@ function _barramentoDespachar(acao, p) {
       });
       if (!registros.length) throw new Error('A demanda publicada não contém cartões para sincronizar.');
       var corpo = {
-        action: 'enviarkanban',
+        action: 'vk_enviarkanban',
         user: user,
         senha: senha,
         dados: registros,

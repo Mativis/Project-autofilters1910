@@ -20,11 +20,12 @@ acrescentada como ponto único de decisão do que cada confecção vê.
 
 ## Arquivos de integração
 
-- `appscript/Barramento.gs` — **crie um arquivo novo** com este nome no projeto do
-  Apps Script que já contém `VisualfilCloud.gs`. Não cole sobre o arquivo padrão
-  `Código.gs` e não use um projeto novo: o barramento depende das funções do Cloud
-  (`_garantirCabecalhos`, `_aba`, `_autenticar`, etc.). Acrescenta `PUBLICACOES`,
-  `EVENTOS`, `AUDITORIA` e as actions do barramento.
+- `appscript/Barramento.gs` — crie um arquivo com este nome no mesmo projeto do Cloud.
+  Acrescenta `PUBLICACOES`, `EVENTOS`, `AUDITORIA` e as actions do barramento.
+- `appscript/KanbanUnificado.gs` — versão do `Code.gs` com prefixos `vk_`, gerada por
+  `_shared/gerar_kanban_unificado.py`. Cole no mesmo projeto do Cloud: as ações
+  `vk_*` são roteadas pelo `doGet`/`doPost` do Cloud. **Não** cole o `Code.gs` original
+  nesse projeto (colisão de nomes). Veja `../DEPLOY_URL_UNICA.md`.
 - `barramento.py` — cliente Python (usa `nuvem.call` com credenciais de admin).
 - `contrato.py` — cópia do contrato canônico (sincronizada por `_shared/sincronizar_contrato.py`).
 - `dados_demo.json` — permite executar/validar sem backend.

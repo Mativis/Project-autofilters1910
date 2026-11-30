@@ -38,6 +38,13 @@ function doPost(e) {
     var senha = String(p.cred_senha || p.senha || '').trim();
 
     if (acao === 'ping') return _ok({ versao: VF_VERSAO, hora: new Date().toISOString() });
+
+    // Kanban unificado: mesma Web App, mesma planilha. Ações vk_* são
+    // roteadas para o módulo KanbanUnificado.gs (funções com prefixo vk_).
+    if (acao.indexOf('vk_') === 0 && typeof vk_executar === 'function') {
+      return vk_responder(vk_executar({ postData: { contents: JSON.stringify(p) } }, 'POST'));
+    }
+
     if (acao === 'inicializar') {
       var segredo = PropertiesService.getScriptProperties().getProperty('VF_SETUP_SECRET') || '';
       if (!segredo || String(p.setup_secret || '') !== segredo) {
@@ -246,6 +253,11 @@ function doGet(e) {
   try {
     var p = (e && e.parameter) ? e.parameter : {};
     var acao = String(p.action || '').toLowerCase();
+    // Painel estático envia ?payload=<JSON> com a ação dentro do JSON.
+    if (!acao && p.payload) {
+      try { acao = String((JSON.parse(p.payload) || {}).action || '').toLowerCase(); }
+      catch (erroPayload) { acao = ''; }
+    }
     var callback = String(p.callback || '').trim();
 
     if (!acao || acao === 'ping') {
@@ -255,6 +267,14 @@ function doGet(e) {
     if (typeof _barramentoGet === 'function') {
       var respostaBusGet = _barramentoGet(acao, p, callback);
       if (respostaBusGet) return respostaBusGet;
+    }
+
+    // Leituras do Kanban unificado (o painel estático envia ?payload=<JSON>).
+    if (acao.indexOf('vk_') === 0 && typeof vk_executar === 'function') {
+      if (!p.payload) {
+        return _saidaJson({ ok: false, erro: 'Ações vk_ exigem o parâmetro payload com JSON.' }, callback);
+      }
+      return vk_responder(vk_executar({ parameter: p }, 'GET'));
     }
 
     var auth = _resolverLeitura(p);

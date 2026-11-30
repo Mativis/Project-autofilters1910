@@ -64,24 +64,22 @@ python ecossistema_visualfil\_shared\sincronizar_contrato.py --check
 | B (aninhado) | `ecossistema_visualfil/visual-kanban` | `Mativis/visual_kanban` | `git -C ecossistema_visualfil/visual-kanban add . ; git -C ... commit ; git -C ... push` |
 
 A pasta `visual-kanban/` está no `.gitignore` do repo A: cada repositório versiona
-somente o seu sistema. O deploy em produção é amarrado pelas URLs dos dois Apps Script
-(`vfcloud_url` e `kanban_visual_url`) e pelo `VF_ADMIN_TOKEN` configurado no Cloud.
+somente o seu sistema. O deploy em produção usa **uma única URL de Web App** em todos
+os lugares (`vfcloud_url`, `kanban_visual_url`, `APPS_SCRIPT_URL`, `VK_URL`) e uma única
+planilha, amarrada pelo `VF_ADMIN_TOKEN` e pelo contrato compartilhado.
 
 ### Checklist de deploy
 
-1. **Apps Script do Cloud:** abra o **projeto que já contém `VisualfilCloud.gs`** e
-   **crie um arquivo novo** chamado `Barramento.gs` (não cole sobre o arquivo padrão
-   `Código.gs`, nem em um projeto novo). Cole o conteúdo de
-   `visualfil-cloud/appscript/Barramento.gs` nesse arquivo. Execute `inicializar()`
-   uma vez; configure `VF_ADMIN_TOKEN`, `VK_URL`,
-   `VK_USER`, `VK_SENHA`, `VF_READ_TOKEN` e `VF_CONF_TOKENS_JSON`; publique nova versão.
-2. **Apps Script do Kanban:** publique `visual_kanban/appscript/Code.gs` como App da Web
-   (já existente) e informe a URL em `kanban_visual_url` e em `VK_URL`. **Use a mesma
-   planilha do Cloud:** configure `VK_SPREADSHEET_ID` com o mesmo `VF_SPREADSHEET_ID` e
-   rode `setup()` no projeto do Kanban — ele cria as abas `VK_*` nessa planilha única
-   (nomes prefixados para não colidir com `USUARIOS`/`DEMANDAS`).
-3. **Streamlit Cloud:** secrets `vfcloud_url`, `vfcloud_usuario`, `vfcloud_senha`,
+**Siga o guia completo: [`DEPLOY_URL_UNICA.md`](DEPLOY_URL_UNICA.md).** Resumo:
+
+1. Use **um único projeto Apps Script** com `VisualfilCloud.gs` + `Barramento.gs` +
+   `KanbanUnificado.gs` (gerado). **Nunca** cole `Code.gs` nesse projeto — as funções
+   colidem. Use a mesma planilha em `VF_SPREADSHEET_ID` e `VK_SPREADSHEET_ID`.
+2. Execute `inicializar()` e `vk_setup()` no editor (umas única vez cada) e publique
+   **uma** Web App.
+3. Use a mesma URL `/exec` em `vfcloud_url`, `kanban_visual_url`, `APPS_SCRIPT_URL`,
+   `VK_URL` e no `apiUrl` do painel estático.
+4. Streamlit Cloud: secrets `vfcloud_url`, `vfcloud_usuario`, `vfcloud_senha`,
    `kanban_visual_url`, `kanban_visual_user`, `kanban_visual_senha`, `vf_admin_token`.
-4. **Netlify:** publique `kanban-confeccao-netlify/`; configure as variáveis do
-   `.env.example` (principalmente `ADMIN_PASSWORD`, `APPS_SCRIPT_URL`, `VF_ADMIN_TOKEN`).
-5. Faça commit/push nos dois repositórios (ordem: B primeiro, depois A).
+5. Netlify: configure `.env.example` (`ADMIN_PASSWORD`, `APPS_SCRIPT_URL`, `VF_ADMIN_TOKEN`).
+6. Faça commit/push nos dois repositórios (ordem: B primeiro, depois A).
