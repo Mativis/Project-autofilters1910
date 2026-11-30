@@ -1,0 +1,17 @@
+# Artefatos locais
+__pycache__/
+*.py[cod]
+.states/
+*.log
+.env
+*.env
+.DS_Store
+
+# O Visual Kanban é um repositório Git independente (remote próprio)
+ecossistema_visualfil/visual-kanban/
+
+# Dados reais / segredos nunca versionados
+**/dados.js
+**/secrets.toml
+**/keystore.properties
+**/*.jks

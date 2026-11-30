@@ -1,0 +1,72 @@
+{
+  "codigo_confeccao": [
+    {"entrada": "J.C. MACEDO'S INDÚSTRIA", "esperado": "J-C-MACEDO-S-INDUSTRIA"},
+    {"entrada": "Confecção São José   LTDA", "esperado": "CONFECCAO-SAO-JOSE-LTDA"},
+    {"entrada": "", "esperado": "SEM-CONFECCAO"},
+    {"entrada": "  ---  ", "esperado": "SEM-CONFECCAO"}
+  ],
+  "normalizar_status": [
+    {"entrada": "A produzir", "esperado": "Pendente"},
+    {"entrada": "Em produção", "esperado": "Em andamento"},
+    {"entrada": "pronto", "esperado": "Pronto"},
+    {"entrada": "Entregue", "esperado": "Entregue"},
+    {"entrada": "qualquer", "esperado": "Pendente"}
+  ],
+  "normalizar_prioridade": [
+    {"entrada": "Atrasado", "esperado": "Atrasado"},
+    {"entrada": "Média", "esperado": "Média"},
+    {"entrada": "Urgente", "esperado": "Alta"},
+    {"entrada": "", "esperado": "Baixa"}
+  ],
+  "data_iso": [
+    {"entrada": "31/12/2025", "esperado": "2025-12-31"},
+    {"entrada": "2026-03-07T12:00:00", "esperado": "2026-03-07"},
+    {"entrada": "05.01.26", "esperado": "2026-01-05"},
+    {"entrada": "", "esperado": ""}
+  ],
+  "numero": [
+    {"entrada": "1.234,56", "esperado": 1234.56},
+    {"entrada": "R$ 42,5", "esperado": 42.5},
+    {"entrada": "nan", "esperado": 0},
+    {"entrada": 7, "esperado": 7}
+  ],
+  "decisao_publicacao": [
+    {"publicacao": {"ativa": "SIM", "modo": "todas"}, "confeccao": "Qualquer", "token": "", "esperado": {"exibir": true, "motivo": "modo-todas"}},
+    {"publicacao": {"ativa": "NAO", "modo": "todas"}, "confeccao": "Qualquer", "token": "", "esperado": {"exibir": false, "motivo": "publicacao-inativa"}},
+    {"publicacao": {"ativa": "SIM", "modo": "nenhuma"}, "confeccao": "Qualquer", "token": "", "esperado": {"exibir": false, "motivo": "modo-nenhuma"}},
+    {"publicacao": {"ativa": "SIM", "modo": "selecionadas", "confeccoes": ["J.C. Macedo's Indústria"]}, "confeccao": "J C MACEDO S INDUSTRIA", "token": "", "esperado": {"exibir": true, "motivo": "selecionada"}},
+    {"publicacao": {"ativa": "SIM", "modo": "selecionadas", "confeccoes": ["Outra"]}, "confeccao": "J.C. Macedo's Indústria", "token": "", "esperado": {"exibir": false, "motivo": "fora-da-selecao"}},
+    {"publicacao": {"ativa": "SIM", "modo": "selecionadas", "confeccoes": ["Outra"], "token": "tok123"}, "confeccao": "J.C. Macedo's Indústria", "token": "tok123", "esperado": {"exibir": true, "motivo": "token-autorizado"}}
+  ],
+  "payload": {
+    "entrada": {
+      "ok": true,
+      "demanda_id": "DEM-01",
+      "atualizado_em": "2026-11-30T10:00:00Z",
+      "dados": {
+        "cards": [
+          {"pedido": "123", "cod_confec": "CONF-A", "confeccao": "Confecção A", "Confeccionado": "Camisa", "Qtd": 10, "Saldo": "8", "Dt Entrega": "05/01/2026", "Prioridade": "Alta", "Status": "Em produção", "qe": "2"},
+          {"Compra": "124", "codigo": "CONF-B", "fornecedor": "Confecção B", "produto": "Calça", "saldo": 3, "prioridade": "Atrasado"}
+        ]
+      }
+    },
+    "esperado": {
+      "demanda_id": "DEM-01",
+      "atualizado_em": "2026-11-30T10:00:00Z",
+      "cards": [
+        {"chave": "123|CONF-A|Camisa", "pedido": "123", "cod_confec": "CONF-A", "confeccao": "Confecção A", "produto": "Camisa", "qtd": 10, "saldo": 8, "dt_entrega": "2026-01-05", "prioridade": "Alta", "status": "Em andamento", "marca": "", "qe": 2},
+        {"chave": "124|CONF-B|Calça", "pedido": "124", "cod_confec": "CONF-B", "confeccao": "Confecção B", "produto": "Calça", "qtd": 0, "saldo": 3, "dt_entrega": "", "prioridade": "Atrasado", "status": "Pendente", "marca": "", "qe": 0}
+      ]
+    }
+  },
+  "eventos": {
+    "cards": [
+      {"chave": "123|CONF-A|Camisa", "status": "Pendente", "saldo": 8, "qe": 2, "prioridade": "Alta", "confeccao": "Confecção A"}
+    ],
+    "eventos": [
+      {"chave": "123|CONF-A|Camisa", "status": "Em andamento", "atualizado_em": "2026-11-30T11:00:00Z"},
+      {"chave": "123|CONF-A|Camisa", "status": "Pronto", "atualizado_em": "2026-11-30T10:30:00Z"}
+    ],
+    "esperado": [{"chave": "123|CONF-A|Camisa", "status": "Em andamento", "atualizado_em": "2026-11-30T11:00:00Z"}]
+  }
+}

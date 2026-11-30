@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Admin · Kanban de Prioridades</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="topbar">
+  <h1>⚙️ Admin — Kanban de Prioridades</h1>
+  <span class="badge" id="badge-sessao">desconectado</span>
+  <span class="spacer"></span>
+  <a href="index.html">← Ver kanban</a>
+  <button id="btn-sair" class="hide">Sair</button>
+</div>
+
+<div id="login">
+  <div class="panel login-box">
+    <h1>Acesso restrito</h1>
+    <p class="muted small">Painel de controle das publicações por confecção</p>
+    <div id="login-erro"></div>
+    <div class="field"><label>Senha administrativa</label><input class="input" id="senha" type="password" autocomplete="current-password"></div>
+    <button class="btn primary" id="btn-entrar" style="width:100%;margin-top:14px">Entrar</button>
+    <p class="small muted" style="margin-top:16px">A sessão é protegida por cookie HttpOnly assinado, CSRF e limite de tentativas.</p>
+  </div>
+</div>
+
+<div id="app" class="wrap hide">
+  <div id="mensagens"></div>
+  <div class="kpis" id="kpis-admin"></div>
+
+  <div class="panel" style="margin-top:18px">
+    <div class="tabs">
+      <button class="tab ativo" data-aba="geral">🏠 Visão geral</button>
+      <button class="tab" data-aba="publicar">📢 Publicação</button>
+      <button class="tab" data-aba="demandas">📁 Demandas</button>
+      <button class="tab" data-aba="tokens">🔑 Tokens</button>
+      <button class="tab" data-aba="eventos">📨 Eventos</button>
+      <button class="tab" data-aba="auditoria">🧾 Auditoria</button>
+    </div>
+
+    <div id="aba-geral">
+      <div class="grid2">
+        <div>
+          <h2>Publicação ativa</h2>
+          <div id="pub-atual" class="small muted">carregando…</div>
+          <div class="row" style="margin-top:12px">
+            <button class="btn primary" id="btn-sync">🔄 Sincronizar Kanban agora</button>
+            <button class="btn" id="btn-atualizar">↻ Atualizar painel</button>
+          </div>
+        </div>
+        <div>
+          <h2>Saúde do barramento</h2>
+          <div id="saude" class="small muted">carregando…</div>
+        </div>
+      </div>
+    </div>
+
+    <div id="aba-publicar" class="hide">
+      <h2>Publicar demanda</h2>
+      <p class="small muted">Escolha a demanda e as confecções que poderão vê-la no Kanban da Netlify.</p>
+      <div class="grid2">
+        <div class="field"><label>Demanda</label><select class="select" id="pub-demanda"></select></div>
+        <div class="field"><label>Modo de exibição</label><select class="select" id="pub-modo">
+          <option value="todas">Todas as confecções</option>
+          <option value="selecionadas">Somente confecções selecionadas</option>
+          <option value="nenhuma">Nenhuma (despublicar)</option>
+        </select></div>
+      </div>
+      <div class="field" id="campo-confs" style="margin-top:12px"><label>Confecções autorizadas</label>
+        <select class="select" id="pub-confs" multiple size="7"></select>
+      </div>
+      <div class="field" style="margin-top:12px"><label>Notas para as confecções</label><textarea id="pub-notas" rows="3"></textarea></div>
+      <div class="row" style="margin-top:12px">
+        <label class="row small"><input type="checkbox" id="pub-ativa" checked> Publicação ativa</label>
+        <button class="btn primary" id="btn-publicar">📢 Publicar</button>
+        <button class="btn danger" id="btn-despublicar">Despublicar</button>
+      </div>
+      <div id="pub-resultado" style="margin-top:12px"></div>
+      <h2 style="margin-top:22px">Histórico de publicações</h2>
+      <div class="scroll"><table><thead><tr><th>Quando</th><th>Ator</th><th>Ação</th><th>Alvo</th></tr></thead><tbody id="hist-public"></tbody></table></div>
+    </div>
+
+    <div id="aba-demandas" class="hide">
+      <h2>Demandas disponíveis</h2>
+      <div class="scroll"><table><thead><tr><th>ID</th><th>Nome</th><th>Fonte</th><th>Atualizado</th><th>Arquivada</th></tr></thead><tbody id="tab-demandas"></tbody></table></div>
+    </div>
+
+    <div id="aba-tokens" class="hide">
+      <h2>Tokens de leitura por confecção</h2>
+      <p class="small muted">Cada token limita os dados exibidos no Kanban público à confecção vinculada.</p>
+      <div class="scroll"><table><thead><tr><th>Token</th><th>Confecções</th><th>Ativo</th><th>Link</th><th></th></tr></thead><tbody id="tab-tokens"></tbody></table></div>
+      <h2 style="margin-top:22px">Gerar token</h2>
+      <div class="grid2">
+        <div class="field"><label>Confecções (use Ctrl para múltipla escolha)</label><select class="select" id="tok-confs" multiple size="7"></select></div>
+        <div class="field"><label>Token existente (opcional)</label><input class="input" id="tok-token" placeholder="Gerar automaticamente"></div>
+      </div>
+      <button class="btn primary" id="btn-tok-salvar" style="margin-top:12px">🔑 Gerar / atualizar token</button>
+      <div id="tok-resultado" style="margin-top:12px"></div>
+    </div>
+
+    <div id="aba-eventos" class="hide">
+      <h2>Eventos recebidos do Visual Kanban</h2>
+      <div class="scroll"><table><thead><tr><th>Quando</th><th>Chave</th><th>Status</th><th>Origem</th></tr></thead><tbody id="tab-eventos"></tbody></table></div>
+    </div>
+
+    <div id="aba-auditoria" class="hide">
+      <h2>Auditoria de operações</h2>
+      <div class="scroll"><table><thead><tr><th>Quando</th><th>Ator</th><th>Ação</th><th>Alvo</th><th>Detalhe</th></tr></thead><tbody id="tab-auditoria"></tbody></table></div>
+    </div>
+  </div>
+</div>
+
+<script src="contrato.js"></script>
+<script src="admin.js"></script>
+</body>
+</html>
