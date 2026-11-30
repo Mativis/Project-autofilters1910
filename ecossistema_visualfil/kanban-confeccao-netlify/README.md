@@ -3,6 +3,8 @@
 Visualização da confecção com **demanda escolhida pelo analista**, mais uma página de
 controle administrativo super robusta.
 
+> **Guia prático de utilização (analistas e confecções): [`GUIA_USO.md`](GUIA_USO.md).**
+
 ## Páginas
 
 - `index.html` — quadro por prioridade, KPIs, filtros, tabela, detalhe, CSV, token por
