@@ -126,6 +126,7 @@ Entregue o link/token apenas à confecção correspondente.
 | `No 'Access-Control-Allow-Origin'` | POST com `Content-Type: application/json` dispara preflight no Apps Script | Não enviar esse header (o app já não envia) |
 | Build falha: `Secret env var "ADMIN_USER"'s value detected` | Variável `ADMIN_USER`/`VF_ADMIN_USER`/`APPS_SCRIPT_INJECT_SERVER_TOKEN` definida com valor comum (`admin`, `false`) | Remover essas variáveis no Netlify; os padrões do código já são suficientes |
 | `Saúde do barramento: Token de leitura obrigatório` | `VF_ADMIN_TOKEN` ausente/diferente entre Cloud e Netlify, ou implantação antiga do Apps Script | Definir o **mesmo** `VF_ADMIN_TOKEN` na Netlify e nas Propriedades do Script, publicar nova versão |
+| `Usuário ou senha inválidos` ao criar token | Versão antiga do `Barramento.gs` no ar (actions de token ainda usavam login do Cloud) | Atualizar `Barramento.gs`, publicar nova versão e redeploy da Netlify |
 
 ---
 

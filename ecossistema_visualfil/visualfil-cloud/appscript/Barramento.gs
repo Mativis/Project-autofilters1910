@@ -26,6 +26,9 @@ var VF_BARRAMENTO_ACOES = {
   kanban_evento_salvar: 1,
   eventos_listar: 1,
   sincronizar_kanban: 1,
+  tokens_web_listar: 1,
+  token_web_salvar: 1,
+  token_web_excluir: 1,
   demandas_admin: 1,
   agregado_admin: 1,
   auditoria_salvar: 1,
@@ -231,6 +234,10 @@ function _barramentoDespachar(acao, p) {
       });
       return _ok({ demandas: ativas });
     }
+
+    if (acao === 'tokens_web_listar') return _acaoTokensWebListar();
+    if (acao === 'token_web_salvar') return _acaoTokenWebSalvar(p);
+    if (acao === 'token_web_excluir') return _acaoTokenWebExcluir(p);
 
     if (acao === 'agregado_admin') {
       if (!String(p.demanda_id || '').trim()) throw new Error('Informe demanda_id.');

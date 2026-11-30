@@ -147,9 +147,9 @@ async function appsPost(corpo) {
 
 const ACOES_BUS = new Set([
   "publicacao_ler", "publicacao_salvar", "publicacao_historico", "auditoria_listar",
-  "auditoria_salvar", "sincronizar_kanban", "eventos_listar", "barramento_saude"
+  "auditoria_salvar", "sincronizar_kanban", "eventos_listar", "barramento_saude",
+  "tokens_web_listar", "token_web_salvar", "token_web_excluir"
 ]);
-const ACOES_TOKEN = new Set(["tokens_web_listar", "token_web_salvar", "token_web_excluir"]);
 const ACOES_ESCRITA = new Set([
   "publicacao_salvar", "sincronizar_kanban", "auditoria_salvar",
   "token_web_salvar", "token_web_excluir"
@@ -166,16 +166,6 @@ async function chamar(action, dados) {
   if (action === "demandas") return appsPost({ action: "demandas_admin", token: tokenAdmin });
   if (action === "agregado") return appsPost({ action: "agregado_admin", token: tokenAdmin, demanda_id: dados.demanda_id });
   if (ACOES_BUS.has(action)) return appsPost({ action, token: tokenAdmin, ...dados });
-  if (ACOES_TOKEN.has(action)) {
-    return appsPost({
-      action,
-      usuario: env("VF_ADMIN_USER") || "admin",
-      senha: env("VF_ADMIN_SENHA") || "admin",
-      cred_usuario: env("VF_ADMIN_USER") || "admin",
-      cred_senha: env("VF_ADMIN_SENHA") || "admin",
-      ...dados
-    });
-  }
   return { ok: false, erro: "Ação não permitida: " + action };
 }
 

@@ -52,6 +52,9 @@ class TestUnificacao(unittest.TestCase):
         barramento = (RAIZ / "visualfil-cloud" / "appscript" / "Barramento.gs").read_text(encoding="utf-8")
         self.assertIn("demandas_admin: 1", barramento)
         self.assertIn("agregado_admin: 1", barramento)
+        self.assertIn("token_web_salvar: 1", barramento)
+        self.assertNotIn("ACOES_TOKEN", admin)
+        self.assertNotIn("VF_ADMIN_SENHA", admin)
 
 
 if __name__ == "__main__":
