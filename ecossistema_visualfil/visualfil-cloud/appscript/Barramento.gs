@@ -17,7 +17,7 @@
  *   EVENTOS     - chave, status, atualizado_em, origem, detalhe
  *   AUDITORIA   - id, data, ator, acao, alvo, detalhe, ip
  */
-var VF_BARRAMENTO_VERSAO = '1.0.0';
+var VF_BARRAMENTO_VERSAO = '1.1.0';
 
 var VF_BARRAMENTO_ACOES = {
   publicacao_salvar: 1,
@@ -399,6 +399,8 @@ function _barramentoDespachar(acao, p) {
         demanda_id: demandaId,
         enviados: registros.length,
         modo: corpo.modo,
+        autenticacao: 'sessao-interna',
+        versao_barramento: VF_BARRAMENTO_VERSAO,
         resposta_kanban: resultado
       });
     }
@@ -407,6 +409,7 @@ function _barramentoDespachar(acao, p) {
       return _ok({
         versao_barramento: VF_BARRAMENTO_VERSAO,
         versao_cloud: VF_VERSAO,
+        sincronizacao_autenticacao: 'sessao-interna',
         hora: new Date().toISOString(),
         abas: {
           demandas: _aba('DEMANDAS').getData().length,
