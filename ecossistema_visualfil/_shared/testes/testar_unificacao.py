@@ -43,6 +43,9 @@ class TestUnificacao(unittest.TestCase):
         self.assertIn('f"vk_{action}"', vk_client)
         core = (RAIZ / "visual-kanban" / "static" / "js" / "core.js").read_text(encoding="utf-8")
         self.assertIn('"vk_" + String(action)', core)
+        legado = (RAIZ / "visual-kanban" / "streamlit_integration" / "enviar_kanban.py").read_text(encoding="utf-8")
+        self.assertIn('"vk_enviarkanban"', legado)
+        self.assertIn('"vk_ping"', legado)
 
     def test_admin_usa_barramento_com_token_de_servidor(self):
         admin = (RAIZ / "kanban-confeccao-netlify" / "netlify" / "functions" / "admin-api.mjs").read_text(encoding="utf-8")
