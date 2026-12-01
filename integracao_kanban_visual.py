@@ -307,7 +307,7 @@ def _post_json(url: str, payload: dict, timeout: int = 120) -> dict:
 
 def testar_conexao(url: str) -> dict:
     """Faz um ping na API e devolve versão/horário do servidor."""
-    return _post_json(url, {"action": "ping"}, timeout=25)
+    return _post_json(url, {"action": "vk_ping"}, timeout=25)
 
 
 def _partes_versao(valor: Any) -> tuple[int, ...]:
@@ -345,7 +345,7 @@ def enviar_kanban(
 
     modo = "parcial" if str(modo).strip().lower() == "parcial" else "completo"
     return _post_json(url, {
-        "action": "enviarkanban",
+        "action": "vk_enviarkanban",
         "user": usuario,
         "senha": senha,
         "dados": registros,
