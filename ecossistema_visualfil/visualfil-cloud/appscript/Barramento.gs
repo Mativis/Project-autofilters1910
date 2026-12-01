@@ -322,11 +322,26 @@ function _barramentoDespachar(acao, p) {
     if (acao === 'sincronizar_kanban') {
       var props = PropertiesService.getScriptProperties();
       var url = String(props.getProperty('VK_URL') || '').trim();
-      var user = String(props.getProperty('VK_USER') || '').trim();
-      var senha = String(props.getProperty('VK_SENHA') || '');
-      if (!url || !user || !senha) {
-        throw new Error('Configure VK_URL, VK_USER e VK_SENHA nas propriedades do script.');
+      var user = String(props.getProperty('VK_USER') || 'admin').trim();
+      if (!url) {
+        throw new Error('Configure VK_URL nas propriedades do script.');
       }
+      // Como o Kanban unificado roda neste mesmo projeto, criamos uma sessão
+      // interna de analista. Isso elimina a dependência de VK_SENHA (que pode
+      // divergir da senha real do usuário em VK_Usuarios).
+      var analista = vk_buscarUsuario(user);
+      if (!analista || String(analista.perfil || '') !== 'Analista' || !vk_bool(analista.ativo)) {
+        throw new Error('VK_USER deve ser um analista ativo em VK_Usuarios. Configurado: ' + user);
+      }
+      var sessaoToken = (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, '');
+      vk_anexar(VK_ABAS.SESSOES, {
+        token: sessaoToken,
+        user: analista.user,
+        perfil: analista.perfil,
+        codigo_confeccao: analista.codigo_confeccao || '',
+        criado_em: new Date(),
+        expira_em: new Date(Date.now() + 12 * 3600 * 1000)
+      });
       var demandaId = String(p.demanda_id || '').trim();
       if (!demandaId) {
         var pubAtiva = _barramentoPublicacaoAtiva();
@@ -360,8 +375,8 @@ function _barramentoDespachar(acao, p) {
       if (!registros.length) throw new Error('A demanda publicada não contém cartões para sincronizar.');
       var corpo = {
         action: 'vk_enviarkanban',
-        user: user,
-        senha: senha,
+        token: sessaoToken,
+        user: analista.user,
         dados: registros,
         modo: String(p.modo || 'parcial'),
         resetar_status: p.resetar_status === true

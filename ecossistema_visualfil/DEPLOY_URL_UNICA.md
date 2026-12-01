@@ -33,7 +33,7 @@ dentro do JSON — isso já é feito por `static/js/core.js`.
 | `VF_READ_TOKEN` | token de leitura geral |
 | `VF_CONF_TOKENS_JSON` | tokens por confecção |
 | `VK_URL` | a URL `/exec` desta própria Web App |
-| `VK_USER` / `VK_SENHA` | usuário **Analista** do Kanban (pode ser `admin`) |
+| `VK_USER` | usuário **Analista** do Kanban (pode ser `admin`). `VK_SENHA` não é mais necessária: o barramento cria uma sessão interna. |
 
 ## 3. Inicializar
 
