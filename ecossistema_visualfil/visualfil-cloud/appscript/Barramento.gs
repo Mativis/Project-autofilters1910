@@ -17,7 +17,7 @@
  *   EVENTOS     - chave, status, atualizado_em, origem, detalhe
  *   AUDITORIA   - id, data, ator, acao, alvo, detalhe, ip
  */
-var VF_BARRAMENTO_VERSAO = '1.1.0';
+var VF_BARRAMENTO_VERSAO = '1.2.0';
 
 var VF_BARRAMENTO_ACOES = {
   publicacao_salvar: 1,
