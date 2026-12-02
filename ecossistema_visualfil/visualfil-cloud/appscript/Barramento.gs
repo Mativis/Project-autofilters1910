@@ -168,6 +168,29 @@ function _barramentoGarantirTokens(confeccoes) {
   return mapa;
 }
 
+/** Grava eventos de status na aba EVENTOS (usado pela ponte e pela sincronização). */
+function _barramentoSalvarEventos(eventos, origemPadrao) {
+  var salvos = 0;
+  var ignorados = 0;
+  var recebidos = 0;
+  (eventos || []).slice(0, 500).forEach(function (ev) {
+    recebidos++;
+    ev = ev || {};
+    var chave = String(ev.chave || '').trim();
+    var status = _barramentoStatus(ev.status);
+    if (!chave || !status) { ignorados++; return; }
+    _aba('EVENTOS').salvar({
+      chave: chave,
+      status: status,
+      atualizado_em: String(ev.atualizado_em || new Date().toISOString()),
+      origem: String(ev.origem || origemPadrao || 'visual-kanban').slice(0, 80),
+      detalhe: typeof ev.detalhe === 'string' ? ev.detalhe.slice(0, 1000) : ''
+    }, 'chave', chave);
+    salvos++;
+  });
+  return { recebidos: recebidos, salvos: salvos, ignorados: ignorados };
+}
+
 function _barramentoDespachar(acao, p) {
   if (!VF_BARRAMENTO_ACOES[acao]) return null;
   var auth = _barramentoAutorizar(p);
@@ -289,28 +312,9 @@ function _barramentoDespachar(acao, p) {
 
     if (acao === 'kanban_evento_salvar') {
       var brutos = Array.isArray(p.eventos) ? p.eventos : [p];
-      var salvos = 0;
-      var ignorados = 0;
-      var recebidos = 0;
-      brutos.slice(0, 300).forEach(function (ev) {
-        recebidos++;
-        ev = ev || {};
-        var chave = String(ev.chave || '').trim();
-        var status = _barramentoStatus(ev.status);
-        if (!chave || !status) { ignorados++; return; }
-        _aba('EVENTOS').salvar({
-          chave: chave,
-          status: status,
-          atualizado_em: String(ev.atualizado_em || new Date().toISOString()),
-          origem: String(ev.origem || auth.ator).slice(0, 80),
-          detalhe: typeof ev.detalhe === 'string' ? ev.detalhe.slice(0, 1000) : ''
-        }, 'chave', chave);
-        salvos++;
-      });
-      _barramentoAuditar(auth.ator, 'kanban_evento_salvar', String(salvos) + ' evento(s)', {
-        recebidos: recebidos, salvos: salvos, ignorados: ignorados
-      }, p.ip);
-      return _ok({ recebidos: recebidos, salvos: salvos, ignorados: ignorados });
+      var contagem = _barramentoSalvarEventos(brutos, auth.ator);
+      _barramentoAuditar(auth.ator, 'kanban_evento_salvar', String(contagem.salvos) + ' evento(s)', contagem, p.ip);
+      return _ok(contagem);
     }
 
     if (acao === 'eventos_listar') {
@@ -391,9 +395,34 @@ function _barramentoDespachar(acao, p) {
       var texto = retorno.getContentText();
       var resultado = {};
       try { resultado = JSON.parse(texto); } catch (e) { resultado = { ok: false, erro: texto.slice(0, 200) }; }
+
+      // Traz de volta a posição atual de cada pedido no Visual Kanban. O GET do
+      // Cloud mescla estes eventos nos cards, e a Netlify passa a mostrar o
+      // mesmo status (ex.: "Pendente" -> "Pronto").
+      var statusImportados = 0;
+      try {
+        var lista = vk_executar({
+          postData: { contents: JSON.stringify({ action: 'listarpedidos', token: sessaoToken }) }
+        }, 'POST');
+        if (lista && lista.ok && Array.isArray(lista.pedidos)) {
+          var eventos = lista.pedidos.map(function (item) {
+            return {
+              chave: String(item.chave || ''),
+              status: String(item.status || ''),
+              atualizado_em: String(item.status_em || new Date().toISOString()),
+              origem: 'sincronizar_kanban'
+            };
+          });
+          statusImportados = _barramentoSalvarEventos(eventos, 'sincronizar_kanban').salvos;
+        }
+      } catch (erroLeitura) {
+        Logger.log('Falha ao importar status do Kanban: ' + String(erroLeitura && erroLeitura.message || erroLeitura));
+      }
+
       _barramentoAuditar(auth.ator, 'sincronizar_kanban', demandaId, {
         enviados: registros.length, ok: Boolean(resultado.ok),
-        total: resultado.total || 0, modo: corpo.modo
+        total: resultado.total || 0, modo: corpo.modo,
+        status_importados: statusImportados
       }, p.ip);
       return _ok({
         demanda_id: demandaId,
@@ -401,6 +430,7 @@ function _barramentoDespachar(acao, p) {
         modo: corpo.modo,
         autenticacao: 'sessao-interna',
         versao_barramento: VF_BARRAMENTO_VERSAO,
+        status_importados: statusImportados,
         resposta_kanban: resultado
       });
     }

@@ -64,8 +64,12 @@ Cada publicação é auditada com ator, ação, alvo e detalhe. Para desativar s
 Na aba **📢 Publicação**, use **🔄 Sincronizar Kanban agora**, ou na Visão geral o botão de mesmo nome.
 Isso envia os cartões da demanda publicada ao módulo Kanban (`vk_enviarkanban`), preservando os status já marcados pelas confecções.
 
-> O status volta automaticamente: quando a confecção move um pedido no Visual Kanban, um evento
-> `kanban_evento_salvar` é publicado no Cloud e o Netlify passa a exibir o status atualizado.
+> **A sincronização é bidirecional:** além de enviar os pedidos, o botão lê a posição atual de
+> cada um no Visual Kanban (`Pendente`/`Em andamento`/`Pronto`/`Entregue`) e grava esses status
+> no barramento. Exemplo: se `Pedido 0001` estava `Pendente` no Netlify e `Pronto` no Visual
+> Kanban, após sincronizar o Netlify passa a mostrar `Pronto`. O painel informa quantos status
+> foram trazidos. Quando a confecção move um pedido pelo app do Kanban, o evento também chega
+> automaticamente via `kanban_evento_salvar`.
 
 ### 2.5 Tokens de leitura
 

@@ -195,7 +195,8 @@ async function chamarDemo(action, dados) {
     case "sincronizar_kanban": {
       const cards = DEMO.agregado.dados.cards;
       DEMO.auditoria.unshift({ id: "AUD-" + randomBytes(3).toString("hex"), data: agora(), ator: "admin", acao: "sincronizar_kanban", alvo: DEMO.publicacao.demanda_id, detalhe: JSON.stringify({ enviados: cards.length, ok: true }) });
-      return { ok: true, enviados: cards.length, modo: d.modo || "parcial", resposta_kanban: { ok: true, total: cards.length } };
+      return { ok: true, enviados: cards.length, modo: d.modo || "parcial", status_importados: DEMO.eventos.length,
+               resposta_kanban: { ok: true, total: cards.length } };
     }
     case "tokens_web_listar": return { ok: true, tokens: DEMO.tokens };
     case "token_web_salvar": {

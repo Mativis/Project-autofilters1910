@@ -58,6 +58,10 @@ class TestUnificacao(unittest.TestCase):
         self.assertIn("token_web_salvar: 1", barramento)
         self.assertNotIn("ACOES_TOKEN", admin)
         self.assertNotIn("VF_ADMIN_SENHA", admin)
+        front = (RAIZ / "kanban-confeccao-netlify" / "admin.js").read_text(encoding="utf-8")
+        self.assertIn("status_importados", front)
+        self.assertIn("function _barramentoSalvarEventos", barramento)
+        self.assertIn("action: 'listarpedidos'", barramento)
 
 
 if __name__ == "__main__":

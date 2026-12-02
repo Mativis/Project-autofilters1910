@@ -171,8 +171,12 @@
     el("btn-atualizar").onclick = carregarTudo;
     el("btn-sync").onclick = async function () {
       var r = await api("sincronizar_kanban", {});
-      if (r.ok) msg("ok", "Kanban sincronizado: " + fmt(r.enviados || 0) + " pedidos enviados.");
-      else msg("erro", r.erro || "Falha na sincronização.");
+      if (r.ok) {
+        msg("ok", "Kanban sincronizado: " + fmt(r.enviados || 0) + " pedidos enviados e " +
+          fmt(r.status_importados || 0) + " status trazidos do Visual Kanban. Atualize a página do Kanban para ver as posições.");
+      } else {
+        msg("erro", r.erro || "Falha na sincronização.");
+      }
       carregarTudo();
     };
     el("pub-demanda").onchange = carregarCards;
