@@ -8,13 +8,14 @@ Performance: pré-agregação no servidor → cache em memória → leitura em l
 """
 import io
 import json
+import math
 from datetime import date
 
 import pandas as pd
 import streamlit as st
 
 import nuvem as cloud
-from nucleo import aplicar_estilo_comum, card, fmt_num, para_datetime_serie
+from nucleo import aplicar_estilo_comum, calcular_prioridade, card, fmt_num, para_datetime_serie
 from rastreabilidade import classificar_rastreabilidade
 
 st.set_page_config(page_title="Painel Online — Visualfil", page_icon="☁️", layout="wide")
@@ -36,14 +37,23 @@ except Exception as erro:
     st.error(f"Não foi possível listar demandas: {erro}")
     demandas = []
 
+# A action `demandas_listar` devolve também as arquivadas; o painel só deve
+# listar as ativas (mesmo critério do endpoint GET de demandas).
+demandas = [
+    d for d in demandas
+    if str(d.get("arquivada", "NAO")).upper() not in {"SIM", "TRUE", "1"}
+]
+
 if not demandas:
     st.info("Nenhuma demanda cadastrada. Peça ao administrador para criar uma e enviar os XLSX.")
     st.stop()
 
-opcoes = {
-    f"{d.get('nome')}  ·  fonte: {d.get('fonte') or '—'}": d.get("id")
-    for d in demandas
-}
+opcoes = {}
+for d in demandas:
+    rotulo = f"{d.get('nome')}  ·  fonte: {d.get('fonte') or '—'}"
+    if rotulo in opcoes:
+        rotulo = f"{rotulo}  ·  id: {d.get('id')}"
+    opcoes[rotulo] = d.get("id")
 escolha = st.selectbox("Demanda", list(opcoes))
 demanda_id = opcoes[escolha]
 demanda = next((d for d in demandas if d.get("id") == demanda_id), {})
@@ -76,8 +86,95 @@ def _timestamp_entrega(valor):
 
 
 def _prioridade_entrega(valor):
-    dia = _data_entrega(valor)
-    return "Atrasado" if dia is not None and dia < date.today() else "Baixa"
+    """Mesma régua do kanban/offline (nucleo.calcular_prioridade)."""
+    return calcular_prioridade(_timestamp_entrega(valor))
+
+
+def _json_limpo(valor):
+    """Troca NaN/Infinity por None para gerar JSON válido.
+
+    O Apps Script usa JSON.parse estrito; os literais NaN/Infinity não são
+    aceitos e fariam a pré-agregação inteira ser descartada.
+    """
+    if isinstance(valor, dict):
+        return {str(k): _json_limpo(v) for k, v in valor.items()}
+    if isinstance(valor, (list, tuple, set)):
+        return [_json_limpo(v) for v in valor]
+    if isinstance(valor, float):
+        return valor if math.isfinite(valor) else None
+    return valor
+
+
+def _para_float(valor):
+    """Converte números/textos pt-BR ('1.234', '1.234,5') em float finito."""
+    if isinstance(valor, bool):
+        return 0.0
+    if isinstance(valor, (int, float)):
+        numero = float(valor)
+        return numero if math.isfinite(numero) else 0.0
+    texto = str(valor or "").strip().replace("R$", "").replace(" ", "")
+    if not texto:
+        return 0.0
+    if "," in texto and "." in texto:
+        texto = texto.replace(".", "").replace(",", ".")
+    elif "," in texto:
+        texto = texto.replace(",", ".")
+    else:
+        partes = texto.split(".")
+        if (len(partes) > 1 and all(len(p) == 3 for p in partes[1:])
+                and partes[0].lstrip("-").isdigit()):
+            texto = "".join(partes)
+    try:
+        numero = float(texto)
+    except ValueError:
+        return 0.0
+    return numero if math.isfinite(numero) else 0.0
+
+
+def _renomear(df, mapa):
+    """Renomeia apenas colunas ausentes, evitando colunas duplicadas."""
+    trocas = {
+        origem: destino for origem, destino in mapa.items()
+        if origem in df.columns and destino not in df.columns
+    }
+    return df.rename(columns=trocas) if trocas else df
+
+
+_MAPA_COLUNAS_KB = {
+    "Código": "Cód Confec",
+    "Codigo": "Cód Confec",
+    "codigo": "Cód Confec",
+    "cod_confec": "Cód Confec",
+    "Item": "Confeccionado",
+    "produto": "Confeccionado",
+    "dt_entrega": "Dt Entrega",
+    "data_entrega": "Dt Entrega",
+    "prioridade": "Prioridade",
+    "status": "Status",
+    "classificacao": "Classificação",
+    "marca": "Marca",
+    "qtd": "Qtd",
+    "saldo": "Saldo",
+    "pedido": "Pedido",
+    "confeccao": "Confecção",
+}
+
+_MAPA_COLUNAS_ITENS = {
+    "Confecção": "Confecção sugerida",
+    "Confeccao": "Confecção sugerida",
+    "confeccao": "Confecção sugerida",
+    "Compra": "Compra sugerida",
+    "compra": "Compra sugerida",
+    "Tec Faz": "Tec Faz x Confec",
+}
+
+_MAPA_COLUNAS_RESUMO = {
+    "Confecção": "Confecção sugerida",
+    "Confeccao": "Confecção sugerida",
+    "confeccao": "Confecção sugerida",
+    "Compra": "Compra sugerida",
+    "compra": "Compra sugerida",
+}
 
 
 def _calcular(ped_raw, est_raw, prod_raw, catalogo_df):
@@ -203,13 +300,14 @@ def _calcular(ped_raw, est_raw, prod_raw, catalogo_df):
                 p.groupby(col_conf)["_qtd"].sum().rename("Capacidade semanal")
                 .reset_index().sort_values("Capacidade semanal", ascending=False)
             )
-            compra_resumo = compra_resumo.merge(
-                capacidade, left_on="Confecção sugerida", right_on=col_conf, how="left"
-            ).drop(columns=[col_conf])
-            compra_resumo["Semanas p/ absorver"] = (
-                compra_resumo["Compra sugerida"]
-                / compra_resumo["Capacidade semanal"].replace(0, pd.NA)
-            ).round(1)
+            if "Confecção sugerida" in compra_resumo.columns:
+                compra_resumo = compra_resumo.merge(
+                    capacidade, left_on="Confecção sugerida", right_on=col_conf, how="left"
+                ).drop(columns=[col_conf])
+                compra_resumo["Semanas p/ absorver"] = (
+                    compra_resumo["Compra sugerida"]
+                    / compra_resumo["Capacidade semanal"].replace(0, pd.NA)
+                ).round(1)
 
     return {
         "kb": kb, "compra_itens": compra_itens, "compra_resumo": compra_resumo,
@@ -219,26 +317,41 @@ def _calcular(ped_raw, est_raw, prod_raw, catalogo_df):
 
 def _serializar(d: dict) -> dict:
     def registros(df):
-        return cloud.json_seguro(df.to_dict("records")) if not df.empty else []
+        return _json_limpo(cloud.json_seguro(df.to_dict("records"))) if not df.empty else []
     return {
         "kb": registros(d["kb"]),
         "compra_itens": registros(d["compra_itens"]),
         "compra_resumo": registros(d["compra_resumo"]),
-        "total_compra": cloud.json_seguro(d["total_compra"]),
+        "total_compra": _json_limpo(cloud.json_seguro(d["total_compra"])),
         "capacidade": registros(d["capacidade"]),
     }
 
 
 def _desserializar(d: dict) -> dict:
-    kb = pd.DataFrame(d.get("kb", []))
+    d = d if isinstance(d, dict) else {}
+    bruto_kb = d.get("kb")
+    if not bruto_kb:
+        # Aceita o formato do Kanban/Reflex (`pedidos`) e o canônico (`cards`),
+        # sem alterar o que esses sistemas gravam.
+        bruto_kb = d.get("pedidos") or d.get("cards") or []
+    kb = _renomear(pd.DataFrame(bruto_kb), _MAPA_COLUNAS_KB)
     if "Dt Entrega" in kb.columns:
         kb["Dt Entrega"] = para_datetime_serie(kb["Dt Entrega"])
+        # Recalcula também em agregados antigos: a prioridade salva pode ter
+        # sido gerada pela régua antiga (só Atrasado/Baixa).
+        kb["Prioridade"] = kb["Dt Entrega"].apply(_prioridade_entrega)
+    compra_itens = _renomear(
+        pd.DataFrame(d.get("compra_itens") or []), _MAPA_COLUNAS_ITENS
+    )
+    compra_resumo = _renomear(
+        pd.DataFrame(d.get("compra_resumo") or []), _MAPA_COLUNAS_RESUMO
+    )
     return {
         "kb": kb,
-        "compra_itens": pd.DataFrame(d.get("compra_itens", [])),
-        "compra_resumo": pd.DataFrame(d.get("compra_resumo", [])),
-        "total_compra": float(d.get("total_compra", 0) or 0),
-        "capacidade": pd.DataFrame(d.get("capacidade", [])),
+        "compra_itens": compra_itens,
+        "compra_resumo": compra_resumo,
+        "total_compra": _para_float(d.get("total_compra", 0)),
+        "capacidade": pd.DataFrame(d.get("capacidade") or []),
     }
 
 
@@ -306,7 +419,13 @@ if not isinstance(capacidade, pd.DataFrame):
 
 st.caption(f"🚀 Modo de carregamento: **{modo_carregamento}**")
 if aviso_agregado:
-    st.caption(f"⚠️ Pré-agregação não salva no servidor: {aviso_agregado}")
+    if "permiss" in aviso_agregado.lower():
+        st.caption(
+            "ℹ️ Seu nível de acesso não permite gravar a pré-agregação no "
+            "servidor; o painel segue com o cálculo local em cache."
+        )
+    else:
+        st.caption(f"⚠️ Pré-agregação não salva no servidor: {aviso_agregado}")
 
 if kb.empty and compra_itens.empty:
     st.warning("Esta demanda ainda não tem Pedidos ou Estoque processáveis.")
@@ -346,14 +465,26 @@ else:
         st.markdown(card("Confecções", fmt_num(len(compra_resumo)), "com sugestão", "#3949ab"),
                     unsafe_allow_html=True)
     with k4:
-        sem = int((compra_resumo["Confecção sugerida"] == "Sem confecção cadastrada").sum()) if not compra_resumo.empty else 0
+        col_conf_resumo = next(
+            (c for c in ("Confecção sugerida", "Confecção") if c in compra_resumo.columns), ""
+        )
+        sem = (
+            int((compra_resumo[col_conf_resumo] == "Sem confecção cadastrada").sum())
+            if col_conf_resumo and not compra_resumo.empty else 0
+        )
         st.markdown(card("Sem confecção", fmt_num(sem), "cadastrar no catálogo", "#9e9e9e"),
                     unsafe_allow_html=True)
 
     st.markdown("#### 🔍 Detalhe por item")
-    confs = sorted(compra_itens["Confecção sugerida"].unique().tolist())
+    col_conf_itens = next(
+        (c for c in ("Confecção sugerida", "Confecção") if c in compra_itens.columns), ""
+    )
+    confs = sorted(compra_itens[col_conf_itens].unique().tolist()) if col_conf_itens else []
     conf_sel = st.multiselect("Filtrar confecção (detalhe)", confs, default=confs, key="vf_compra_conf")
-    detalhe = compra_itens[compra_itens["Confecção sugerida"].isin(conf_sel)] if conf_sel else compra_itens
+    detalhe = (
+        compra_itens[compra_itens[col_conf_itens].isin(conf_sel)]
+        if col_conf_itens and conf_sel else compra_itens
+    )
     cfg_itens = {
         "Código": st.column_config.TextColumn("Código", width="small"),
         "Item": st.column_config.TextColumn("Item", width="large"),
@@ -369,8 +500,12 @@ else:
     ordem = [c for c in ("Código", "Item", "Marca", "Confecção sugerida", "Saldo 5",
                          "Tec Faz x Confec", "Cons. Unitário", "Base 1,1",
                          "Compra sugerida", "Tecido necessário (m)") if c in detalhe.columns]
-    st.dataframe(detalhe[ordem].sort_values("Compra sugerida", ascending=False),
-                 width="stretch", hide_index=True, height=360, column_config=cfg_itens)
+    tabela = detalhe[ordem]
+    if "Compra sugerida" in tabela.columns:
+        tabela = tabela.sort_values("Compra sugerida", ascending=False)
+    st.dataframe(tabela,
+                 width="stretch", hide_index=True, height=360,
+                 column_config={k: v for k, v in cfg_itens.items() if k in tabela.columns})
 
     st.markdown("#### 📦 Resumo por confecção")
     cfg_resumo = {
@@ -382,15 +517,16 @@ else:
         "Capacidade semanal": st.column_config.NumberColumn("Capac./sem.", format="%.0f"),
         "Semanas p/ absorver": st.column_config.NumberColumn("Semanas", format="%.1f"),
     }
-    st.dataframe(compra_resumo, width="stretch", hide_index=True, column_config=cfg_resumo)
+    st.dataframe(compra_resumo, width="stretch", hide_index=True,
+                 column_config={k: v for k, v in cfg_resumo.items() if k in compra_resumo.columns})
 
     if st.button("💾 Salvar análise desta demanda", type="primary"):
         r = cloud.salvar_analise(
             demanda_id,
             f"Análise {date.today().strftime('%d/%m/%Y')}",
-            {"resumo": compra_resumo.to_dict("records"),
-             "itens": detalhe[ordem].to_dict("records"),
-             "pedidos": int(len(kb)), "total_compra": total_compra},
+            {"resumo": _json_limpo(compra_resumo.to_dict("records")),
+             "itens": _json_limpo(detalhe[ordem].to_dict("records")),
+             "pedidos": int(len(kb)), "total_compra": _json_limpo(total_compra)},
         )
         if r.get("ok"):
             st.success("Análise salva no banco online.")
@@ -403,6 +539,11 @@ try:
 except Exception:
     analises = []
 if analises:
-    st.dataframe(pd.DataFrame(analises)[["nome", "criado_em"]], width="stretch", hide_index=True)
+    tabela_analises = pd.DataFrame(analises)
+    colunas_analises = [c for c in ("nome", "criado_em") if c in tabela_analises.columns]
+    if colunas_analises:
+        st.dataframe(tabela_analises[colunas_analises], width="stretch", hide_index=True)
+    else:
+        st.dataframe(tabela_analises, width="stretch", hide_index=True)
 else:
     st.caption("Nenhuma análise salva para esta demanda.")
