@@ -1,0 +1,10 @@
+{
+  "name": "visualfil-kanban-cloudflare",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Kanban de Prioridades Visualfil — Cloudflare Pages",
+  "scripts": {
+    "dev": "npx wrangler@latest pages dev .",
+    "deploy": "npx wrangler@latest pages deploy . --project-name=visualfil-kanban"
+  }
+}

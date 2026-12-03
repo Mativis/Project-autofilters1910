@@ -17,6 +17,10 @@ ecossistema_visualfil/
     └── netlify/functions/       ← visualfil-api + admin-api
 ```
 
+> **Deploy Cloudflare Pages:** a variante `kanban-confeccao-cloudflare/` tem o mesmo
+> contrato e as mesmas telas, com Functions nativas (`functions/api/`) e sem dependência
+> de Node. Veja o `README.md` dessa pasta para o passo a passo.
+
 ## Fluxo de dados (a amarração)
 
 1. O analista sobe XLSX e salva a pré-agregação no **Visualfil Cloud** (`agregado_salvar`).

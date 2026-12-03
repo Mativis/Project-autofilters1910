@@ -1,0 +1,70 @@
+﻿<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Kanban de Prioridades — Visualfil</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="topbar">
+  <h1>📊 Kanban de Prioridades</h1>
+  <span class="badge" id="badge-modo">carregando…</span>
+  <span class="badge" id="badge-demanda">sem demanda</span>
+  <span class="spacer"></span>
+  <button id="btn-recarregar">↻ Atualizar</button>
+  <a href="admin.html">⚙️ Admin</a>
+</div>
+<div class="wrap">
+  <div id="alertas"></div>
+
+  <div class="panel" id="painel-token">
+    <div class="row">
+      <div class="field" style="flex:1;min-width:240px">
+        <label for="token-input">Token da confecção</label>
+        <input class="input" id="token-input" type="password" placeholder="Cole o token enviado pelo analista">
+      </div>
+      <button class="btn primary" id="btn-token">Entrar</button>
+      <button class="btn" id="btn-token-limpar">Limpar</button>
+    </div>
+    <p class="small muted">O analista escolhe qual demanda cada confecção vê. Sem token, você vê o resumo liberado para todos.</p>
+  </div>
+
+  <div class="kpis" id="kpis"></div>
+
+  <div class="panel" style="margin-top:18px">
+    <h2>Filtros</h2>
+    <div class="filters">
+      <div class="field"><label>Busca</label><input class="input" id="f-busca" placeholder="Pedido, item, código, confecção…"></div>
+      <div class="field"><label>Confecção</label><select class="select" id="f-confeccao"><option value="">Todas</option></select></div>
+      <div class="field"><label>Prioridade</label><select class="select" id="f-prioridade"><option value="">Todas</option><option>Atrasado</option><option>Alta</option><option>Média</option><option>Baixa</option></select></div>
+      <div class="field"><label>Status</label><select class="select" id="f-status"><option value="">Todos</option><option>Pendente</option><option>Em andamento</option><option>Pronto</option><option>Entregue</option></select></div>
+      <div class="field"><label>&nbsp;</label><button class="btn" id="btn-limpar" style="width:100%">Limpar filtros</button></div>
+      <div class="field"><label>&nbsp;</label><button class="btn" id="btn-export" style="width:100%">⤓ Exportar CSV</button></div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <div class="tabs">
+      <button class="tab ativo" data-aba="quadro">🗂️ Quadro</button>
+      <button class="tab" data-aba="tabela">📄 Planilha</button>
+    </div>
+    <div id="aba-quadro"><div class="board" id="board"></div></div>
+    <div id="aba-tabela" class="hide scroll"><table><thead><tr>
+      <th>Pedido</th><th>Prioridade</th><th>Confecção</th><th>Item</th><th>Saldo</th><th>Entrega</th><th>Status</th><th>Atualizado</th>
+    </tr></thead><tbody id="tbody"></tbody></table></div>
+    <p class="small muted" id="rodape">Carregando dados…</p>
+  </div>
+</div>
+
+<div class="modal" id="modal">
+  <div class="caixa">
+    <div class="cab"><div><h2 id="modal-titulo">Detalhe do pedido</h2><p class="muted small" id="modal-sub"></p></div><button class="btn" id="modal-fechar">Fechar</button></div>
+    <div class="corpo" id="modal-corpo"></div>
+  </div>
+</div>
+
+<script src="contrato.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
