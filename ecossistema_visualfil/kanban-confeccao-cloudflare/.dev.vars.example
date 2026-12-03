@@ -1,5 +1,7 @@
-# Copie para .dev.vars para rodar localmente com `npm run dev`.
-# NUNCA commite o .dev.vars (ele está no .gitignore).
+# Este é o equivalente ao .env na Cloudflare.
+# Copie para .dev.vars (recomendado) ou .env; ambos funcionam no `npm run dev`
+# e no envio em lote para a Cloudflare (`npm run secrets:push`).
+# NUNCA commite o arquivo preenchido (ele está no .gitignore).
 
 # URL /exec do Apps Script do Visualfil Cloud (obrigatória em produção)
 APPS_SCRIPT_URL=https://script.google.com/macros/s/SEU_DEPLOY_ID/exec

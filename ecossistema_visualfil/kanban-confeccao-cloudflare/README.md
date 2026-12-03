@@ -17,6 +17,9 @@ O backend continua sendo o **Visualfil Cloud (Apps Script)**. Nenhum segredo fic
 > painel (drag-and-drop) e o fluxo de **Workers** não compilam essa pasta. Use
 > **Git integration** ou **`npx wrangler pages deploy .`**. O comando `wrangler deploy`
 > é para Workers e **não** publica este projeto como Pages.
+>
+> As variáveis podem ser gerenciadas pelo painel (**Variables and Secrets**) ou enviadas
+> em lote com `npm run secrets:push` (veja a seção 3).
 
 ---
 
@@ -37,6 +40,8 @@ kanban-confeccao-cloudflare/
 ├── wrangler.toml
 ├── package.json
 ├── .dev.vars.example
+├── scripts/
+│   └── push-secrets.mjs  → envia as variáveis para a Cloudflare
 └── functions/
     └── api/
         ├── visualfil.js    → /api/visualfil
@@ -74,9 +79,12 @@ como arquivo estático pela CDN da Cloudflare.
 > estáticos estão juntos. Com build vazio e saída `.`, a Cloudflare publica os arquivos
 > e monta as Functions automaticamente.
 
-5. Em **Settings → Variables and Secrets**, cadastre as variáveis da seção 3
-   para **Production** e **Preview**.
-6. Clique em **Save and Deploy**.
+5. Clique em **Save and Deploy**. O primeiro deploy cria o projeto (pode subir em modo demo).
+6. Envie as variáveis da seção 3:
+   - pelo painel: **Settings → Variables and Secrets** (Production **e** Preview); ou
+   - pelo terminal: `npm run secrets:push` e `npm run secrets:push:preview`.
+7. Faça um novo deploy (push na `main` ou **Retry deployment**) para as Functions
+   lerem os secrets. Alterações em Variables and Secrets só valem no próximo deploy.
 
 A cada push na branch de produção a Cloudflare refaz o deploy. Pull requests ganham
 uma URL de preview isolada.
@@ -101,6 +109,49 @@ uma URL de preview isolada.
 Sem `APPS_SCRIPT_URL`, o site funciona em **modo demo** com `dados_demo.json` e a senha
 `admin`. Isso serve apenas para validação visual.
 
+### Opção A — pelo painel (uma vez)
+
+**Settings → Variables and Secrets → Add**. Marque **Encrypt** para tokens, senha e
+segredo de sessão. Cadastre os mesmos nomes em **Production** e **Preview**.
+
+### Opção B — em lote pelo terminal (recomendado)
+
+O Wrangler envia o arquivo inteiro de uma vez e a Cloudflare passa a gerenciar os valores:
+
+```powershell
+cd ecossistema_visualfil/kanban-confeccao-cloudflare
+Copy-Item .dev.vars.example .dev.vars
+# edite .dev.vars com os valores reais
+npm run secrets:check          # valida sem enviar
+npm run secrets:push           # envia para Production
+npm run secrets:push:preview   # envia para Preview
+```
+
+O comando usa `wrangler pages secret bulk`, que aceita o formato `.dev.vars` **ou** `.env`.
+Os valores são gravados como **Secrets criptografados**: depois do envio, nem o painel nem
+o Wrangler mostram o conteúdo, apenas os nomes. Para trocar um valor, edite o arquivo e
+rode `npm run secrets:push` novamente.
+
+> O script lê o nome do projeto em `wrangler.toml`. Para sobrescrever:
+> `npm run secrets:push -- --project=outro-nome`.
+
+Para enviar e publicar em um único passo:
+
+```powershell
+npm run deploy:with-secrets
+```
+
+Para conferir os nomes cadastrados (sem revelar valores):
+
+```powershell
+npm run secrets:list
+npm run secrets:list:preview
+```
+
+> O arquivo preenchido (`.dev.vars` ou `.env`) fica só na sua máquina e está no `.gitignore`.
+> A Cloudflare **não** lê `.env` do repositório automaticamente; o envio é feito pelo
+> comando acima (ou manualmente no painel).
+
 > A Cloudflare trata variáveis como secrets quando cadastradas em **Variables and Secrets**.
 > Nunca coloque tokens em `app.js`, `admin.js` ou no HTML.
 
@@ -108,21 +159,37 @@ Sem `APPS_SCRIPT_URL`, o site funciona em **modo demo** com `dados_demo.json` e 
 
 ## 4. Deploy direto com Wrangler (alternativa)
 
-Requer Node.js instalado.
+Requer Node.js instalado. O comando correto é **`pages deploy`** (não `wrangler deploy`):
 
 ```powershell
 cd ecossistema_visualfil/kanban-confeccao-cloudflare
-npx wrangler@latest pages deploy . --project-name=visualfil-kanban
+npx wrangler@latest login
+npm run deploy
 ```
 
-Na primeira execução o Wrangler cria o projeto e abre o login da Cloudflare.
-As variáveis de produção devem ser cadastradas no painel (ou via `wrangler pages secret put`).
+Na primeira execução o Wrangler abre o login da Cloudflare. Se o projeto ainda não existir,
+crie antes de enviar os secrets:
+
+```powershell
+npm run project:create
+npm run secrets:push
+npm run deploy
+```
+
+Para enviar as variáveis do `.dev.vars` junto com o deploy (projeto já criado):
+
+```powershell
+npm run deploy:with-secrets
+```
+
+Ou envie separadamente com `npm run secrets:push` (e `secrets:push:preview` para Preview).
 
 ---
 
 ## 5. Desenvolvimento local
 
-1. Copie `.dev.vars.example` para `.dev.vars` e preencha.
+1. Copie `.dev.vars.example` para `.dev.vars` e preencha. (Também funciona renomear para
+   `.env`, mas use apenas um dos dois.)
 2. Rode:
 
 ```powershell
@@ -165,7 +232,8 @@ adapte `admin-api.js`.
 | `Token de leitura obrigatório` | `APPS_SCRIPT_TOKEN` vazio ou diferente de `VF_READ_TOKEN` | Conferir a propriedade no Apps Script e a variável na Cloudflare. |
 | `Usuário ou senha inválidos` | `Barramento.gs` ausente/desatualizado no Apps Script | Atualizar o Apps Script e publicar nova versão da Web App. |
 | Login do Admin não entra | `ADMIN_PASSWORD` ausente (modo demo usa `admin`) | Cadastrar a senha e refazer o deploy. |
-| `This uploader does not yet support projects that require a build process...` | Você está no uploader de assets de Worker/Direct Upload; ele não compila `functions/` | Usar **Git integration** ou `npx wrangler pages deploy .`; não usar `wrangler deploy`. |
+| `This uploader does not yet support projects that require a build process...` | Você está no uploader de assets de Worker/Direct Upload; ele não compila `functions/` | Usar **Git integration** ou `npx wrangler pages deploy .`; não usar `wrangler deploy`. Depois enviar as envs com `npm run secrets:push`. |
+| Variáveis não aparecem após o deploy | Secrets enviados para o ambiente errado ou deploy antigo | Rodar `npm run secrets:push` (Production) e `npm run secrets:push:preview`; conferir com `npm run secrets:list`. |
 | Erro 404 em `/api/*` | `functions/` fora do diretório raiz configurado | Ajustar **Root directory** para esta pasta. |
 | Dados velhos após publicar | Cache do navegador | As APIs usam `no-store`; recarregue com Ctrl+F5. |
 

@@ -5,6 +5,13 @@
   "description": "Kanban de Prioridades Visualfil — Cloudflare Pages",
   "scripts": {
     "dev": "npx wrangler@latest pages dev .",
-    "deploy": "npx wrangler@latest pages deploy . --project-name=visualfil-kanban"
+    "project:create": "npx wrangler@latest pages project create visualfil-kanban --production-branch=main",
+    "deploy": "npx wrangler@latest pages deploy .",
+    "deploy:with-secrets": "node scripts/push-secrets.mjs --env=production && npx wrangler@latest pages deploy .",
+    "secrets:check": "node scripts/push-secrets.mjs --dry-run",
+    "secrets:push": "node scripts/push-secrets.mjs --env=production",
+    "secrets:push:preview": "node scripts/push-secrets.mjs --env=preview",
+    "secrets:list": "npx wrangler@latest pages secret list --env=production",
+    "secrets:list:preview": "npx wrangler@latest pages secret list --env=preview"
   }
 }

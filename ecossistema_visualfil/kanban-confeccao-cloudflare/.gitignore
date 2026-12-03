@@ -1,9 +1,11 @@
 node_modules/
 .wrangler/
 .dev.vars
+.dev.vars.*
 .env
 .env.*
 !.dev.vars.example
+!.env.example
 
 # Dados reais gerados localmente (nunca versionar)
 dados.json

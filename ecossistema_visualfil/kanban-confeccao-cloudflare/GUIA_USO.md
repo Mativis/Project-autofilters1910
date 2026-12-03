@@ -153,7 +153,10 @@ publicar nova versão do Apps Script ou corrigir variáveis da Cloudflare).
 
 ## 6. Rodar localmente
 
+Copie `.dev.vars.example` para `.dev.vars` e preencha antes de rodar:
+
 ```powershell
+Copy-Item .dev.vars.example .dev.vars
 npm run dev
 # http://localhost:8788          → Kanban
 # http://localhost:8788/admin.html → Admin
@@ -162,4 +165,5 @@ python ..\_shared\testes\validar_admin_api.py
 
 Em produção, publique esta pasta na Cloudflare Pages sem build (`_routes.json` limita as
 Functions a `/api/*` e os caminhos em `functions/api/` já definem `/api/visualfil` e
-`/api/admin-api`) e configure as variáveis descritas em `.dev.vars.example`.
+`/api/admin-api`) e configure as variáveis descritas em `.dev.vars.example` — pelo painel
+(**Variables and Secrets**) ou em lote com `npm run secrets:push`.
