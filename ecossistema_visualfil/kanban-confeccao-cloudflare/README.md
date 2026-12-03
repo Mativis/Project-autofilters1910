@@ -13,6 +13,11 @@ Mantém o mesmo contrato do ecossistema Visualfil:
 
 O backend continua sendo o **Visualfil Cloud (Apps Script)**. Nenhum segredo fica no navegador.
 
+> **Atenção:** este projeto usa `functions/` (Pages Functions). O uploader de assets do
+> painel (drag-and-drop) e o fluxo de **Workers** não compilam essa pasta. Use
+> **Git integration** ou **`npx wrangler pages deploy .`**. O comando `wrangler deploy`
+> é para Workers e **não** publica este projeto como Pages.
+
 ---
 
 ## 1. Estrutura
@@ -160,6 +165,7 @@ adapte `admin-api.js`.
 | `Token de leitura obrigatório` | `APPS_SCRIPT_TOKEN` vazio ou diferente de `VF_READ_TOKEN` | Conferir a propriedade no Apps Script e a variável na Cloudflare. |
 | `Usuário ou senha inválidos` | `Barramento.gs` ausente/desatualizado no Apps Script | Atualizar o Apps Script e publicar nova versão da Web App. |
 | Login do Admin não entra | `ADMIN_PASSWORD` ausente (modo demo usa `admin`) | Cadastrar a senha e refazer o deploy. |
+| `This uploader does not yet support projects that require a build process...` | Você está no uploader de assets de Worker/Direct Upload; ele não compila `functions/` | Usar **Git integration** ou `npx wrangler pages deploy .`; não usar `wrangler deploy`. |
 | Erro 404 em `/api/*` | `functions/` fora do diretório raiz configurado | Ajustar **Root directory** para esta pasta. |
 | Dados velhos após publicar | Cache do navegador | As APIs usam `no-store`; recarregue com Ctrl+F5. |
 
