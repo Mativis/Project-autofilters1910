@@ -6,6 +6,7 @@ pedidos e eficácia (Saldo ÷ Qtd), usando as mesmas planilhas do Kanban.
 """
 
 import io
+import unicodedata
 from datetime import date
 
 import numpy as np
@@ -32,6 +33,27 @@ from nucleo import (
     template_plotly,
 )
 
+ALIAS_OPERACAO = (
+    "Ope. produtiva", "Ope. Produtiva", "Operação Produtiva",
+    "Operacao Produtiva", "Operação", "Operacao",
+)
+
+
+def _norm_coluna(texto: str) -> str:
+    """Remove acentos/pontuação para comparar nomes de colunas."""
+    bruto = unicodedata.normalize("NFKD", str(texto or ""))
+    return "".join(c for c in bruto if not unicodedata.combining(c)).lower().strip()
+
+
+def _coluna_operacao(frame) -> str:
+    """Localiza a coluna de operação produtiva, qualquer que seja o nome usado."""
+    alvos = {_norm_coluna(nome) for nome in ALIAS_OPERACAO}
+    for coluna in frame.columns:
+        if _norm_coluna(coluna) in alvos:
+            return coluna
+    return ""
+
+
 st.set_page_config(
     page_title="Dashboards de Pedidos",
     page_icon="📊",
@@ -53,6 +75,15 @@ if df_pedidos is None:
 
 df_pedidos = preparar_pedidos(df_pedidos)
 df_estoque = preparar_estoque(df_estoque) if df_estoque is not None else None
+
+# Operação produtiva: padroniza qualquer alias da planilha numa única coluna.
+_col_operacao = _coluna_operacao(df_pedidos)
+if _col_operacao:
+    df_pedidos["Operação"] = df_pedidos[_col_operacao].map(
+        lambda v: str(v).strip() if pd.notna(v) and str(v).strip() else "Sem operação"
+    )
+else:
+    df_pedidos["Operação"] = "Sem operação"
 
 cabecalho(
     "📊 Dashboards de Pedidos",
@@ -80,6 +111,12 @@ with st.sidebar:
         "Status",
         options=sorted(df_pedidos["Status"].unique().tolist()),
         default=sorted(df_pedidos["Status"].unique().tolist()),
+    )
+    operacoes_sel = st.multiselect(
+        "Operação produtiva",
+        options=sorted(df_pedidos["Operação"].unique().tolist()),
+        default=sorted(df_pedidos["Operação"].unique().tolist()),
+        help="Filtra todos os gráficos e tabelas pela operação produtiva de cada item.",
     )
 
     if "Dt Emissao" in df_pedidos.columns and df_pedidos["Dt Emissao"].notna().any():
@@ -133,6 +170,7 @@ df = df_pedidos.copy()
 df = df[df["Marca"].isin(marcas_sel)]
 df = df[df["Confecção"].isin(confeccoes_sel)]
 df = df[df["Status"].isin(status_sel)]
+df = df[df["Operação"].isin(operacoes_sel)]
 if data_ini is not None and "Dt Emissao" in df.columns:
     df = df[
         (df["Dt Emissao"].dt.date >= data_ini) & (df["Dt Emissao"].dt.date <= data_fim)
