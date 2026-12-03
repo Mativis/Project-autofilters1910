@@ -37,6 +37,10 @@ ALIAS_OPERACAO = (
     "Ope. produtiva", "Ope. Produtiva", "Operação Produtiva",
     "Operacao Produtiva", "Operação", "Operacao",
 )
+ALIAS_TIPO_CONFEC = (
+    "Tipo do Confeccionado", "Tipo do Confeccionado ", "Tipo Confec.",
+    "Tipo Confec", "Tipo Confeccionado", "Tipo de Confeccionado", "Tipo",
+)
 
 
 def _norm_coluna(texto: str) -> str:
@@ -48,6 +52,15 @@ def _norm_coluna(texto: str) -> str:
 def _coluna_operacao(frame) -> str:
     """Localiza a coluna de operação produtiva, qualquer que seja o nome usado."""
     alvos = {_norm_coluna(nome) for nome in ALIAS_OPERACAO}
+    for coluna in frame.columns:
+        if _norm_coluna(coluna) in alvos:
+            return coluna
+    return ""
+
+
+def _coluna_tipo_confec(frame) -> str:
+    """Localiza a coluna de tipo do confeccionado, qualquer que seja o nome usado."""
+    alvos = {_norm_coluna(nome) for nome in ALIAS_TIPO_CONFEC}
     for coluna in frame.columns:
         if _norm_coluna(coluna) in alvos:
             return coluna
@@ -85,6 +98,15 @@ if _col_operacao:
 else:
     df_pedidos["Operação"] = "Sem operação"
 
+# Tipo do confeccionado: mesma padronização para permitir filtrar por item.
+_col_tipo = _coluna_tipo_confec(df_pedidos)
+if _col_tipo:
+    df_pedidos["Tipo Confeccionado"] = df_pedidos[_col_tipo].map(
+        lambda v: str(v).strip() if pd.notna(v) and str(v).strip() else "Sem tipo"
+    )
+else:
+    df_pedidos["Tipo Confeccionado"] = "Sem tipo"
+
 cabecalho(
     "📊 Dashboards de Pedidos",
     "Concentração de marca e de código, volume de pedidos, eficácia (Saldo ÷ Qtd) "
@@ -117,6 +139,12 @@ with st.sidebar:
         options=sorted(df_pedidos["Operação"].unique().tolist()),
         default=sorted(df_pedidos["Operação"].unique().tolist()),
         help="Filtra todos os gráficos e tabelas pela operação produtiva de cada item.",
+    )
+    tipos_confec_sel = st.multiselect(
+        "Tipo do confeccionado",
+        options=sorted(df_pedidos["Tipo Confeccionado"].unique().tolist()),
+        default=sorted(df_pedidos["Tipo Confeccionado"].unique().tolist()),
+        help="Filtra todos os gráficos e tabelas pelo tipo do confeccionado de cada item.",
     )
 
     if "Dt Emissao" in df_pedidos.columns and df_pedidos["Dt Emissao"].notna().any():
@@ -171,6 +199,7 @@ df = df[df["Marca"].isin(marcas_sel)]
 df = df[df["Confecção"].isin(confeccoes_sel)]
 df = df[df["Status"].isin(status_sel)]
 df = df[df["Operação"].isin(operacoes_sel)]
+df = df[df["Tipo Confeccionado"].isin(tipos_confec_sel)]
 if data_ini is not None and "Dt Emissao" in df.columns:
     df = df[
         (df["Dt Emissao"].dt.date >= data_ini) & (df["Dt Emissao"].dt.date <= data_fim)

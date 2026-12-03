@@ -19,6 +19,10 @@ class TestFiltroOperacao(unittest.TestCase):
                 self.assertIn("_coluna_operacao", texto)
                 self.assertIn('df = df[df["Operação"].isin(operacoes_sel)]', texto)
                 self.assertIn("Ope. produtiva", texto)
+                self.assertIn('"Tipo do confeccionado"', texto)
+                self.assertIn("_coluna_tipo_confec", texto)
+                self.assertIn('df = df[df["Tipo Confeccionado"].isin(tipos_confec_sel)]', texto)
+                self.assertIn("Tipo do Confeccionado", texto)
 
 
 if __name__ == "__main__":
