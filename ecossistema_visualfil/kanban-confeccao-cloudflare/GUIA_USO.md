@@ -163,7 +163,10 @@ npm run dev
 python ..\_shared\testes\validar_admin_api.py
 ```
 
-Em produção, publique esta pasta na Cloudflare Pages sem build (`_routes.json` limita as
-Functions a `/api/*` e os caminhos em `functions/api/` já definem `/api/visualfil` e
-`/api/admin-api`) e configure as variáveis descritas em `.dev.vars.example` — pelo painel
-(**Variables and Secrets**) ou em lote com `npm run secrets:push`.
+Em produção, publique esta pasta na Cloudflare Pages com **Git integration** ou `npm run deploy`
+(`wrangler pages deploy .`). Não use o uploader de assets nem `wrangler deploy`: as Functions
+em `functions/api/` precisam ser publicadas como Pages Functions. Configure as variáveis
+descritas em `.dev.vars.example` em **Settings → Variables and Secrets**, tanto em Production
+quanto em Preview. A Cloudflare guarda e injeta esses valores nas Functions; `.dev.vars` é
+somente para desenvolvimento local. O comando `npm run secrets:push` é uma alternativa
+explícita para importar valores do arquivo local, não parte do deploy normal.
