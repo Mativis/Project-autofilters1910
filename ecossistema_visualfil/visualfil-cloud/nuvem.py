@@ -41,6 +41,7 @@ PAGINAS = (
     "Kanban de Confecção",
     "Dashboards de Pedidos",
     "Análise de Estoque",
+    "Saída de Produto",
     "Projeção Futuro",
     "Projeção por Confecção",
     "Painel Online",

@@ -51,6 +51,7 @@ itens = [
     ("Operação", "Kanban de Confecção", pagina_kanban, "📋", False),
     ("Análise", "Dashboards de Pedidos", "paginas/dashboards.py", "📊", False),
     ("Análise", "Análise de Estoque", "paginas/analise_estoque.py", "📦", False),
+    ("Análise", "Saída de Produto", "paginas/analise_saida_produto.py", "🚚", False),
     ("Projeção", "Projeção Futuro", "paginas/projecao_futuro.py", "📅", False),
     ("Projeção", "Projeção por Confecção", "paginas/projecao_confeccao.py", "🏭", False),
     ("Integração", "All for One", "paginas/all_for_one.py", "🎯", False),

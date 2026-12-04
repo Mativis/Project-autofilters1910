@@ -13,7 +13,10 @@ acrescentada como ponto único de decisão do que cada confecção vê.
   upload de `pedidos/estoque/producao/projecao`, catálogo por confecção e tokens web.
 - 📋 Kanban de Confecção: filtro por `Saldo 2 < 0`, Q.E., prioridade por prazo,
   rastreabilidade, abas por confecção, impressão, HTML/Excel, envio ao Visual Kanban.
-- 📊 Dashboards de Pedidos; 📦 Análise de Estoque (inclui PDF); 📅 Projeção Futuro;
+- 🚚 **Saída de Produto**: histórico de vendas/faturamento, saída por dia/produto/marca/tipo,
+  cruzamento com estoque e fator de estoque médio ajustável de 30% a 300% (padrão 110%);
+- 📊 Dashboards de Pedidos (agora com filtros de operação produtiva e tipo do confeccionado);
+- 📦 Análise de Estoque (inclui PDF); 📅 Projeção Futuro;
   🏭 Projeção por Confecção; 🎯 All for One.
 - 📢 **Novo:** publicação da demanda ativa, modo `todas/selecionadas/nenhuma`,
   sincronização com o Visual Kanban, eventos recebidos e auditoria.
