@@ -58,6 +58,7 @@ class TestPaginaSaida(unittest.TestCase):
             "Cód Confec": amostra[col_prod].astype(str),
             "Descrição": amostra[col_desc].astype(str),
             "Saldo 2": 10,
+            'Teto Faz "x" Confec': "SIM",
         })
 
         with tempfile.TemporaryDirectory() as pasta:
@@ -72,6 +73,7 @@ class TestPaginaSaida(unittest.TestCase):
             colunas = list(at.dataframe[0].value.columns)
             col_medio = next(c for c in colunas if "Estoque médio" in str(c))
             self.assertTrue(any("Cobertura" in str(c) for c in colunas), colunas)
+            self.assertIn('Teto Faz "x" Confec', colunas, colunas)
 
             # Com N=30 (padrão), estoque médio = saída média mensal.
             tabela = at.dataframe[0].value

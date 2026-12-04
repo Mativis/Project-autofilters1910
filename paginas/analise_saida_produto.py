@@ -1,4 +1,4 @@
-﻿"""
+"""
 Análise de Saída de Produto
 ---------------------------
 Lê o histórico de vendas/faturamento (ex.: "Analise de chug do burvis.xlsx"),
@@ -212,6 +212,8 @@ dias = max(1, (pd.Timestamp(fim) - pd.Timestamp(inicio)).days + 1)
 # ------------------------------------------------------------------ estoque
 mapa_cod: dict[str, float] = {}
 mapa_desc: dict[str, float] = {}
+mapa_tec_cod: dict[str, str] = {}
+mapa_tec_desc: dict[str, str] = {}
 col_estoque_usada = ""
 avisos: list[str] = []
 
@@ -241,6 +243,23 @@ if bytes_estoque is not None:
                 mapa_desc = (
                     valores.groupby(est[col_desc].map(_norm)).sum().to_dict()
                 )
+            col_tec = _coluna(
+                est, 'Teto Faz "x" Confec', 'Tec Faz "x" Confec',
+                "Teto Faz x Confec", "Tec Faz x Confec",
+            )
+            if col_tec:
+                tec = est[col_tec].map(
+                    lambda v: str(v).strip() if pd.notna(v) and str(v).strip() else ""
+                )
+                if col_cod_est:
+                    mapa_tec_cod = (
+                        tec.groupby(est[col_cod_est].map(normalizar_cod))
+                        .first().to_dict()
+                    )
+                if col_desc:
+                    mapa_tec_desc = (
+                        tec.groupby(est[col_desc].map(_norm)).first().to_dict()
+                    )
         else:
             avisos.append("Estoque sem coluna Saldo 1/2/3/5 ou Estoque reconhecida.")
     except Exception as erro:
@@ -257,6 +276,16 @@ def _estoque_de(codigo: str, descricao: str) -> float:
     if chave_desc and chave_desc in mapa_desc:
         return float(mapa_desc[chave_desc])
     return 0.0
+
+
+def _teto_de(codigo: str, descricao: str) -> str:
+    chave = str(normalizar_cod(codigo) or "").strip()
+    if chave and chave in mapa_tec_cod:
+        return str(mapa_tec_cod[chave] or "")
+    chave_desc = _norm(descricao)
+    if chave_desc and chave_desc in mapa_tec_desc:
+        return str(mapa_tec_desc[chave_desc] or "")
+    return ""
 
 
 # ------------------------------------------------------------------- agregado
@@ -278,6 +307,9 @@ prod = (
 
 prod["Estoque atual"] = [
     _estoque_de(c, d) for c, d in zip(prod["Codigo"], prod["Descricao"])
+]
+prod['Teto Faz "x" Confec'] = [
+    _teto_de(c, d) for c, d in zip(prod["Codigo"], prod["Descricao"])
 ]
 prod["Saída/dia"] = prod["Qtd"] / dias
 # Estoque médio = média de saída diária do produto projetada em N dias.
@@ -435,6 +467,7 @@ tabela = prod.rename(
         "Receita": "R$ total",
         "Linhas": "Linhas",
         "Pedidos": "Pedidos",
+        'Teto Faz "x" Confec': 'Teto Faz "x" Confec',
         "Saída/dia": "Saída/dia",
         "Saída/mês": "Saída/mês",
         "Estoque médio": col_medio,
@@ -446,7 +479,8 @@ tabela = prod.rename(
 colunas = [c for c in [
     "Cód. produto", "Descrição", "Tipo produto", "Marca", "Peças saídas",
     "Receita", "Pedidos", "Estoque atual", col_medio, "Saída/mês",
-    "Cobertura (dias)", "Cobertura (N)", "Saldo vs. média", "Situação",
+    "Cobertura (dias)", "Cobertura (N)", "Saldo vs. média", 'Teto Faz "x" Confec',
+    "Situação",
 ] if c in tabela.columns]
 
 st.dataframe(
@@ -471,3 +505,4 @@ st.download_button(
     file_name="analise_saida_produto.csv",
     mime="text/csv",
 )
+
