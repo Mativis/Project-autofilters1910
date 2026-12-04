@@ -44,7 +44,7 @@ class TestPaginaSaida(unittest.TestCase):
         self.assertTrue(any("Estoque" in str(c) for c in colunas), colunas)
         self.assertTrue(any("Situa" in str(c) for c in colunas), colunas)
 
-    def test_cruza_com_estoque_e_fator(self):
+    def test_cruza_com_estoque_e_janela_n_dias(self):
         historico = pd.read_excel(PLANILHA)
         col_prod = next(c for c in historico.columns if "Produto" in str(c))
         col_desc = next(c for c in historico.columns if "Descri" in str(c))
@@ -70,14 +70,26 @@ class TestPaginaSaida(unittest.TestCase):
 
             self.assertFalse(at.exception, at.exception)
             colunas = list(at.dataframe[0].value.columns)
-            self.assertTrue(any("Estoque médio" in str(c) for c in colunas), colunas)
+            col_medio = next(c for c in colunas if "Estoque médio" in str(c))
             self.assertTrue(any("Cobertura" in str(c) for c in colunas), colunas)
-            # O fator padrão é 110%, então o estoque médio deve ser > estoque atual.
+
+            # Com N=30 (padrão), estoque médio = saída média mensal.
             tabela = at.dataframe[0].value
-            self.assertGreater(
-                float(tabela["Estoque médio"].sum()),
-                float(tabela["Estoque atual"].sum()),
+            self.assertTrue(
+                (tabela[col_medio].round(6) == tabela["Saída/mês"].round(6)).all()
             )
+
+            # Alterar o slider para N=7 deve reduzir o estoque médio.
+            at.slider(key="saida_janela").set_value(7)
+            at.run()
+            self.assertFalse(at.exception, at.exception)
+            tabela7 = at.dataframe[0].value
+            col_medio7 = next(c for c in tabela7.columns if "Estoque médio" in str(c))
+            self.assertLess(
+                float(tabela7[col_medio7].sum()),
+                float(tabela[col_medio].sum()),
+            )
+            self.assertIn("(7d)", col_medio7)
 
 
 if __name__ == "__main__":

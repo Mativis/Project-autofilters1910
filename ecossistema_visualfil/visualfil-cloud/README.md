@@ -14,7 +14,8 @@ acrescentada como ponto único de decisão do que cada confecção vê.
 - 📋 Kanban de Confecção: filtro por `Saldo 2 < 0`, Q.E., prioridade por prazo,
   rastreabilidade, abas por confecção, impressão, HTML/Excel, envio ao Visual Kanban.
 - 🚚 **Saída de Produto**: histórico de vendas/faturamento, saída por dia/produto/marca/tipo,
-  cruzamento com estoque e fator de estoque médio ajustável de 30% a 300% (padrão 110%);
+  cruzamento com estoque e estoque médio = saída média diária × N dias (N ajustável),
+  com filtro de situação (crítico/abaixo/adequado/acima);
 - 📊 Dashboards de Pedidos (agora com filtros de operação produtiva e tipo do confeccionado);
 - 📦 Análise de Estoque (inclui PDF); 📅 Projeção Futuro;
   🏭 Projeção por Confecção; 🎯 All for One.

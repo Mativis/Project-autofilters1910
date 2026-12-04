@@ -2,9 +2,10 @@
 Análise de Saída de Produto
 ---------------------------
 Lê o histórico de vendas/faturamento (ex.: "Analise de chug do burvis.xlsx"),
-mostra a saída de produtos no tempo e cruza com o estoque atual usando um
-fator de estoque médio ajustável de 30% a 300% (padrão 110%, mesmo espírito
-do ajuste de Q.E. do Kanban).
+mostra a saída de produtos no tempo e cruza com o estoque atual.
+
+Estoque médio = saída média diária do produto × N dias, com N ajustável na
+barra lateral (mesmo espírito do fator de Q.E. do Kanban).
 """
 from __future__ import annotations
 
@@ -96,8 +97,8 @@ def _ler(bytes_arquivo: bytes, nome: str = "") -> pd.DataFrame:
 # ------------------------------------------------------------------ interface
 cabecalho(
     "🚚 Análise de Saída de Produto",
-    "Histórico de faturamento × estoque atual, com estoque médio ajustável "
-    "(30% a 300%, padrão 110%).",
+    "Histórico de faturamento × estoque atual, com estoque médio calculado "
+    "pela saída média do produto em N dias (N ajustável).",
 )
 
 bytes_vendas = _upload(
@@ -182,12 +183,13 @@ with st.sidebar:
 
     st.markdown("---")
     st.header("📦 Estoque médio")
-    fator = st.slider(
-        "Fator de estoque médio",
-        min_value=30, max_value=300, value=110, step=5, format="%d%%",
+    janela = st.slider(
+        "Janela de saída (N dias)",
+        min_value=7, max_value=365, value=30, step=1, key="saida_janela",
         help=(
-            "Multiplicador aplicado ao estoque atual (Saldo 2), no mesmo "
-            "espírito do ajuste de Q.E. padrão de 110%."
+            "Estoque médio = saída média diária do produto × N dias. "
+            "É o mesmo espírito do fator de Q.E., mas aplicado à demanda: "
+            "quantas peças o produto costuma sair em N dias."
         ),
     )
 
@@ -206,7 +208,6 @@ if df.empty:
     st.stop()
 
 dias = max(1, (pd.Timestamp(fim) - pd.Timestamp(inicio)).days + 1)
-meses = max(dias / 30.0, 1 / 30.0)
 
 # ------------------------------------------------------------------ estoque
 mapa_cod: dict[str, float] = {}
@@ -278,34 +279,70 @@ prod = (
 prod["Estoque atual"] = [
     _estoque_de(c, d) for c, d in zip(prod["Codigo"], prod["Descricao"])
 ]
-prod["Estoque médio"] = prod["Estoque atual"] * fator / 100.0
 prod["Saída/dia"] = prod["Qtd"] / dias
-prod["Saída/mês"] = prod["Qtd"] / meses
+# Estoque médio = média de saída diária do produto projetada em N dias.
+prod["Estoque médio"] = prod["Saída/dia"] * janela
+prod["Saída/mês"] = prod["Saída/dia"] * 30.0
 prod["Cobertura (dias)"] = np.where(
-    prod["Saída/dia"] > 0, prod["Estoque médio"] / prod["Saída/dia"], np.nan
+    prod["Saída/dia"] > 0, prod["Estoque atual"] / prod["Saída/dia"], np.nan
 )
-prod["Cobertura (meses)"] = np.where(
-    prod["Saída/mês"] > 0, prod["Estoque médio"] / prod["Saída/mês"], np.nan
+prod["Cobertura (N dias)"] = np.where(
+    prod["Estoque médio"] > 0, prod["Estoque atual"] / prod["Estoque médio"], np.nan
 )
-prod["Saldo vs. estoque médio"] = prod["Estoque médio"] - prod["Saída/mês"]
-prod["Situação"] = np.select(
-    [
-        prod["Estoque atual"] <= 0,
-        prod["Saldo vs. estoque médio"] < 0,
-        prod["Saldo vs. estoque médio"] > prod["Saída/mês"],
-    ],
-    ["Sem estoque", "Abaixo do estoque médio", "Acima do estoque médio"],
-    default="Na média",
-)
+prod["Saldo vs. estoque médio"] = prod["Estoque atual"] - prod["Estoque médio"]
+
+tem_estoque = bool(mapa_cod or mapa_desc)
+if tem_estoque:
+    razao = np.where(
+        prod["Estoque médio"] > 0,
+        prod["Estoque atual"] / prod["Estoque médio"],
+        np.inf,
+    )
+    prod["Situação"] = np.select(
+        [
+            prod["Estoque médio"] <= 0,
+            prod["Estoque atual"] <= 0,
+            razao < 0.5,
+            razao < 0.8,
+            razao <= 1.2,
+        ],
+        ["Sem saída", "Sem estoque", "Crítico", "Abaixo", "Adequado"],
+        default="Acima",
+    )
+else:
+    prod["Situação"] = "Estoque não informado"
+
+# Filtro de situação (depende do estoque, por isso fica após o agregado).
+with st.sidebar:
+    st.markdown("---")
+    st.header("🎯 Situação")
+    ordem_situacoes = [
+        "Crítico", "Abaixo", "Adequado", "Acima",
+        "Sem estoque", "Sem saída", "Estoque não informado",
+    ]
+    presentes = [s for s in ordem_situacoes if s in set(prod["Situação"])]
+    situacao_sel = st.multiselect(
+        "Situação do estoque", presentes, default=presentes,
+        key="saida_situacao",
+        help="Filtra os produtos pela relação entre estoque atual e estoque médio.",
+    )
+    # Ao mudar N, algumas situações podem deixar de existir: mantém só as válidas.
+    situacao_sel = [s for s in situacao_sel if s in presentes] or presentes
+
+prod = prod[prod["Situação"].isin(situacao_sel)].copy()
+if prod.empty:
+    st.warning("Nenhum produto com a situação selecionada.")
+    st.stop()
+df = df[df["Codigo"].isin(set(prod["Codigo"]))].copy()
 
 if avisos:
     st.caption("⚠️ " + " · ".join(avisos))
 if col_estoque_usada:
     encontrados = int((prod["Estoque atual"] > 0).sum())
     st.caption(
-        f"Estoque médio = {col_estoque_usada} × {fator}% "
+        f"Estoque médio = saída média diária × {janela} dias "
         "(mesmo espírito do ajuste de Q.E.). "
-        f"Cobertura = estoque médio ÷ saída média. "
+        f"Cobertura = estoque atual ÷ saída média diária. "
         f"Produtos com estoque encontrado: {encontrados} de {len(prod)}."
     )
 
@@ -318,14 +355,18 @@ kpis[1].metric("Receita (R$)", fmt_num(total_receita))
 kpis[2].metric("Produtos com saída", prod["Codigo"].nunique())
 kpis[3].metric("Saída média/dia", fmt_num(total_qtd / dias))
 
-if bytes_estoque is not None and (mapa_cod or mapa_desc):
-    c1, c2, c3 = st.columns(3)
-    c1.metric("Estoque médio total", fmt_num(prod["Estoque médio"].sum()))
+if tem_estoque:
+    c1, c2, c3, c4 = st.columns(4)
+    c1.metric(f"Estoque médio total ({janela}d)", fmt_num(prod["Estoque médio"].sum()))
     c2.metric(
-        "Itens abaixo da média",
-        int((prod["Situação"] == "Abaixo do estoque médio").sum()),
+        "Itens críticos",
+        int((prod["Situação"] == "Crítico").sum()),
     )
     c3.metric(
+        "Itens abaixo",
+        int((prod["Situação"] == "Abaixo").sum()),
+    )
+    c4.metric(
         "Itens sem estoque",
         int((prod["Situação"] == "Sem estoque").sum()),
     )
@@ -369,11 +410,11 @@ with col4:
     fig.update_layout(template=template_plotly())
     st.plotly_chart(fig, width="stretch")
 
-if bytes_estoque is not None and (mapa_cod or mapa_desc):
-    st.markdown("### ⚖️ Estoque médio × saída média mensal (top 20)")
+if tem_estoque:
+    st.markdown(f"### ⚖️ Estoque atual × estoque médio ({janela}d) — top 20")
     comp = prod.head(20).sort_values("Qtd", ascending=True)
     fig = px.bar(
-        comp, x=["Estoque médio", "Saída/mês"], y="Descricao",
+        comp, x=["Estoque atual", "Estoque médio"], y="Descricao",
         orientation="h", barmode="group",
         labels={"value": "Peças", "variable": "Base"},
     )
@@ -384,6 +425,7 @@ st.markdown("---")
 
 # ------------------------------------------------------------------ tabela
 st.markdown("### 📋 Saída × estoque por produto")
+col_medio = f"Estoque médio ({janela}d)"
 tabela = prod.rename(
     columns={
         "Codigo": "Cód. produto",
@@ -395,26 +437,27 @@ tabela = prod.rename(
         "Pedidos": "Pedidos",
         "Saída/dia": "Saída/dia",
         "Saída/mês": "Saída/mês",
+        "Estoque médio": col_medio,
         "Cobertura (dias)": "Cobertura (dias)",
-        "Cobertura (meses)": "Cobertura (meses)",
+        "Cobertura (N dias)": "Cobertura (N)",
         "Saldo vs. estoque médio": "Saldo vs. média",
     }
 )
 colunas = [c for c in [
     "Cód. produto", "Descrição", "Tipo produto", "Marca", "Peças saídas",
-    "Receita", "Pedidos", "Estoque atual", "Estoque médio", "Saída/mês",
-    "Cobertura (dias)", "Cobertura (meses)", "Saldo vs. média", "Situação",
+    "Receita", "Pedidos", "Estoque atual", col_medio, "Saída/mês",
+    "Cobertura (dias)", "Cobertura (N)", "Saldo vs. média", "Situação",
 ] if c in tabela.columns]
 
 st.dataframe(
     tabela[colunas].style.format({
         "Receita": "{:,.2f}",
         "Estoque atual": "{:,.0f}",
-        "Estoque médio": "{:,.0f}",
+        col_medio: "{:,.0f}",
         "Saída/dia": "{:,.1f}",
         "Saída/mês": "{:,.0f}",
         "Cobertura (dias)": "{:,.0f}",
-        "Cobertura (meses)": "{:,.1f}",
+        "Cobertura (N)": "{:,.2f}",
         "Saldo vs. média": "{:+,.0f}",
     }),
     hide_index=True,
