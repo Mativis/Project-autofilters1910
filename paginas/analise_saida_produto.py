@@ -1,10 +1,10 @@
 ﻿"""
-AnÃ¡lise de SaÃ­da de Produto
+Análise de Saída de Produto
 ---------------------------
-LÃª um histÃ³rico de vendas/faturamento (ex.: "Analise de chug do burvis.xlsx"),
-analisa a saÃ­da por produto no tempo e cruza com o estoque atual usando um
-fator de estoque mÃ©dio ajustÃ¡vel de 30% a 300% (padrÃ£o 110%, mesmo espÃ­rito
-do ajuste de Q.E.).
+Lê o histórico de vendas/faturamento (ex.: "Analise de chug do burvis.xlsx"),
+mostra a saída de produtos no tempo e cruza com o estoque atual usando um
+fator de estoque médio ajustável de 30% a 300% (padrão 110%, mesmo espírito
+do ajuste de Q.E. do Kanban).
 """
 from __future__ import annotations
 
@@ -19,28 +19,31 @@ import streamlit as st
 from nucleo import (
     aplicar_estilo_comum,
     cabecalho,
+    fmt_num,
     normalizar_cod,
     preparar_estoque,
     template_plotly,
 )
 
 st.set_page_config(
-    page_title="SaÃ­da de Produto â€” Visualfil",
-    page_icon="ðŸšš",
+    page_title="Saída de Produto — Visualfil",
+    page_icon="🚚",
     layout="wide",
     initial_sidebar_state="expanded",
 )
 aplicar_estilo_comum()
 
 
-def _norm(texto: str) -> str:
+# ------------------------------------------------------------------ helpers
+def _norm(texto) -> str:
+    """Remove acentos e pontuação para comparar nomes/valores de colunas."""
     bruto = unicodedata.normalize("NFKD", str(texto or ""))
     sem_acento = "".join(c for c in bruto if not unicodedata.combining(c))
     return "".join(c for c in sem_acento.lower() if c.isalnum())
 
 
 def _coluna(frame: pd.DataFrame, *nomes: str) -> str:
-    """Encontra uma coluna por alias, ignorando acentos e pontuaÃ§Ã£o."""
+    """Localiza uma coluna por alias, ignorando acentos e pontuação."""
     alvos = {_norm(n) for n in nomes}
     for coluna in frame.columns:
         if _norm(coluna) in alvos:
@@ -50,7 +53,8 @@ def _coluna(frame: pd.DataFrame, *nomes: str) -> str:
 
 def _numero(serie: pd.Series) -> pd.Series:
     return pd.to_numeric(
-        serie.astype(str).str.replace("R$", "", regex=False)
+        serie.astype(str)
+        .str.replace("R$", "", regex=False)
         .str.replace(" ", "", regex=False)
         .str.replace(",", ".", regex=False),
         errors="coerce",
@@ -63,149 +67,189 @@ def _texto(serie: pd.Series, padrao: str = "") -> pd.Series:
     )
 
 
-def _upload(rotulo: str, chave: str, ajuda: str = "") -> bytes | None:
-    arquivo = st.sidebar.file_uploader(rotulo, type=["xlsx", "xls"], key=chave, help=ajuda)
+def _codigo(valor) -> str:
+    """Código de produto sem casas decimais (23032.0 -> '23032')."""
+    if pd.isna(valor):
+        return ""
+    texto = str(valor).strip()
+    if texto.endswith(".0"):
+        texto = texto[:-2]
+    return texto
+
+
+def _upload(rotulo: str, chave: str, ajuda: str = ""):
+    arquivo = st.sidebar.file_uploader(
+        rotulo, type=["xlsx", "xls", "csv"], key=chave, help=ajuda
+    )
     if arquivo is not None:
         st.session_state[f"{chave}_bytes"] = arquivo.getvalue()
     return st.session_state.get(f"{chave}_bytes")
 
 
+def _ler(bytes_arquivo: bytes, nome: str = "") -> pd.DataFrame:
+    extensao = nome.lower().rsplit(".", 1)[-1] if "." in nome else "xlsx"
+    if extensao == "csv":
+        return pd.read_csv(io.BytesIO(bytes_arquivo), sep=None, engine="python")
+    return pd.read_excel(io.BytesIO(bytes_arquivo))
+
+
+# ------------------------------------------------------------------ interface
 cabecalho(
-    "ðŸšš AnÃ¡lise de SaÃ­da de Produto",
-    "HistÃ³rico de vendas/faturamento Ã— estoque atual, com estoque mÃ©dio ajustÃ¡vel "
-    "(30% a 300%, padrÃ£o 110%).",
+    "🚚 Análise de Saída de Produto",
+    "Histórico de faturamento × estoque atual, com estoque médio ajustável "
+    "(30% a 300%, padrão 110%).",
 )
 
 bytes_vendas = _upload(
-    "ðŸ“„ HistÃ³rico de vendas (.xlsx)",
+    "📄 Histórico de vendas (.xlsx/.csv)",
     "saida_vendas",
-    "Planilha com Pedido, Produto, DescriÃ§Ã£o, Qtd e Dt. Real SaÃ­da.",
+    "Planilha com Produto, Descrição, Qtd e Dt. Real Saída.",
 )
 bytes_estoque = _upload(
-    "ðŸ“¦ Estoque (.xlsx)",
+    "📦 Estoque (.xlsx/.csv)",
     "saida_estoque",
-    "Opcional. Usado para cruzar a saÃ­da com o estoque disponÃ­vel.",
+    "Opcional.Usado para cruzar a saída com o estoque disponível (Saldo 2 por padrão).",
 )
 
 if bytes_vendas is None:
-    st.info("ðŸ‘† Envie na barra lateral o **histÃ³rico de vendas** para comeÃ§ar.")
+    st.info("👆 Envie o **histórico de vendas** na barra lateral para começar.")
     st.stop()
 
 try:
-    vendas = pd.read_excel(io.BytesIO(bytes_vendas))
+    vendas = _ler(bytes_vendas)
 except Exception as erro:
-    st.error(f"NÃ£o foi possÃ­vel ler o histÃ³rico: {erro}")
+    st.error(f"Não foi possível ler o histórico: {erro}")
     st.stop()
 
 # ------------------------------------------------------------------ preparo
-col_data = _coluna(vendas, "Dt. Real SaÃ­da", "Dt Real Saida", "Data SaÃ­da",
-                   "Dt Faturado", "Data Faturamento", "Dt Pedido")
+col_data = _coluna(
+    vendas, "Dt. Real Saída", "Dt Real Saida", "Data de Saída", "Data Saída",
+    "Dt Faturado", "Data Faturamento", "Dt Pedido",
+)
 col_qtd = _coluna(vendas, "Qtd", "Quantidade", "Qtd Unid")
 col_valor = _coluna(vendas, "R$ Total", "Valor Total", "Total")
-col_prod = _coluna(vendas, "Produto", "CÃ³digo Produto", "Cod Produto", "CÃ³d Prod")
-col_desc = _coluna(vendas, "DescriÃ§Ã£o", "Descricao", "Item", "Produto DescriÃ§Ã£o")
+col_prod = _coluna(vendas, "Produto", "Código Produto", "Cod Produto", "Cód Prod")
+col_desc = _coluna(vendas, "Descrição", "Descricao", "Item", "Produto Descrição")
 col_tipo = _coluna(vendas, "Tipo Produto", "Tipo do Produto", "Tipo")
 col_marca = _coluna(vendas, "Marca", "Sub-Marca")
 col_cliente = _coluna(vendas, "Cliente", "Fantasia")
-col_rep = _coluna(vendas, "Representante", "ConfecÃ§Ã£o", "Fornecedor")
+col_rep = _coluna(vendas, "Representante", "Confecção", "Fornecedor")
 col_pedido = _coluna(vendas, "Pedido", "No. Pedido Cli")
 
 base = pd.DataFrame(index=vendas.index)
 base["Data"] = pd.to_datetime(vendas[col_data], errors="coerce") if col_data else pd.NaT
 base["Qtd"] = _numero(vendas[col_qtd]) if col_qtd else 0.0
 base["Receita"] = _numero(vendas[col_valor]) if col_valor else 0.0
-base["Codigo"] = _texto(vendas[col_prod], "SEM-CODIGO") if col_prod else "SEM-CODIGO"
-base["Descricao"] = _texto(vendas[col_desc], "Sem descriÃ§Ã£o") if col_desc else "Sem descriÃ§Ã£o"
+base["Codigo"] = vendas[col_prod].map(_codigo) if col_prod else ""
+base["Descricao"] = _texto(vendas[col_desc], "Sem descrição") if col_desc else "Sem descrição"
 base["Tipo"] = _texto(vendas[col_tipo], "Sem tipo") if col_tipo else "Sem tipo"
 base["Marca"] = _texto(vendas[col_marca], "Sem marca") if col_marca else "Sem marca"
 base["Cliente"] = _texto(vendas[col_cliente], "Sem cliente") if col_cliente else "Sem cliente"
 base["Representante"] = _texto(vendas[col_rep], "Sem representante") if col_rep else "Sem representante"
-base["Pedido"] = _texto(vendas[col_pedido], "") if col_pedido else ""
+base["Pedido"] = vendas[col_pedido].map(_codigo) if col_pedido else ""
 
 base = base[base["Data"].notna()].copy()
 if base.empty:
-    st.warning("Nenhuma data de saÃ­da vÃ¡lida foi encontrada na planilha.")
+    st.warning("Nenhuma data de saída válida encontrada na planilha.")
     st.stop()
 
 # ------------------------------------------------------------------ filtros
 with st.sidebar:
     st.markdown("---")
-    st.header("ðŸ” Filtros")
-    marcas = st.multiselect("Marca", sorted(base["Marca"].unique()), default=sorted(base["Marca"].unique()))
-    tipos = st.multiselect("Tipo de produto", sorted(base["Tipo"].unique()), default=sorted(base["Tipo"].unique()))
-    clientes = st.multiselect("Cliente", sorted(base["Cliente"].unique()), default=sorted(base["Cliente"].unique()))
-    representantes = st.multiselect(
-        "Representante / confecÃ§Ã£o",
-        sorted(base["Representante"].unique()),
-        default=sorted(base["Representante"].unique()),
-    )
-    produtos = st.multiselect(
-        "Produto (cÃ³digo)",
-        sorted(base["Codigo"].unique()),
-        default=sorted(base["Codigo"].unique()),
-    )
+    st.header("🔍 Filtros")
+    marcas = sorted(base["Marca"].unique())
+    tipos = sorted(base["Tipo"].unique())
+    clientes = sorted(base["Cliente"].unique())
+    reps = sorted(base["Representante"].unique())
+    produtos = sorted(z for z in base["Codigo"].unique() if z)
+
+    marca_sel = st.multiselect("Marca", marcas, default=marcas)
+    tipo_sel = st.multiselect("Tipo de produto", tipos, default=tipos)
+    cliente_sel = st.multiselect("Cliente", clientes, default=clientes)
+    rep_sel = st.multiselect("Representante / confecção", reps, default=reps)
+    prod_sel = st.multiselect("Produto (código)", produtos, default=produtos)
+
     st.markdown("---")
-    st.header("ðŸ“¦ Estoque mÃ©dio")
+    st.header("📅 Período")
+    d_min, d_max = base["Data"].min().date(), base["Data"].max().date()
+    periodo = st.date_input(
+        "Datas de saída", value=(d_min, d_max),
+        min_value=d_min, max_value=d_max, format="DD/MM/YYYY",
+    )
+    if not isinstance(periodo, (tuple, list)) or len(periodo) != 2:
+        st.stop()
+    inicio, fim = periodo
+
+    st.markdown("---")
+    st.header("📦 Estoque médio")
     fator = st.slider(
-        "Fator de estoque mÃ©dio",
+        "Fator de estoque médio",
         min_value=30, max_value=300, value=110, step=5, format="%d%%",
-        help="Multiplicador aplicado ao estoque atual, no mesmo espÃ­rito do ajuste padrÃ£o de Q.E. (110%).",
+        help=(
+            "Multiplicador aplicado ao estoque atual (Saldo 2), no mesmo "
+            "espírito do ajuste de Q.E. padrão de 110%."
+        ),
     )
 
 df = base[
-    base["Marca"].isin(marcas)
-    & base["Tipo"].isin(tipos)
-    & base["Cliente"].isin(clientes)
-    & base["Representante"].isin(representantes)
-    & base["Codigo"].isin(produtos)
+    base["Marca"].isin(marca_sel)
+    & base["Tipo"].isin(tipo_sel)
+    & base["Cliente"].isin(cliente_sel)
+    & base["Representante"].isin(rep_sel)
+    & base["Codigo"].isin(prod_sel)
+    & (base["Data"].dt.date >= inicio)
+    & (base["Data"].dt.date <= fim)
 ].copy()
 
 if df.empty:
-    st.warning("Nenhuma saÃ­da encontrada com os filtros selecionados.")
+    st.warning("Nenhuma saída encontrada com os filtros/período selecionados.")
     st.stop()
 
-data_min, data_max = df["Data"].min(), df["Data"].max()
-periodo = st.sidebar.date_input(
-    "PerÃ­odo de saÃ­da",
-    value=(data_min.date(), data_max.date()),
-    min_value=data_min.date(),
-    max_value=data_max.date(),
-    format="DD/MM/YYYY",
-)
-if isinstance(periodo, (tuple, list)) and len(periodo) == 2:
-    df = df[(df["Data"].dt.date >= periodo[0]) & (df["Data"].dt.date <= periodo[1])]
-if df.empty:
-    st.warning("Nenhuma saÃ­da no perÃ­odo selecionado.")
-    st.stop()
-
-dias = max(1, (df["Data"].max() - df["Data"].min()).days + 1)
+dias = max(1, (pd.Timestamp(fim) - pd.Timestamp(inicio)).days + 1)
+meses = max(dias / 30.0, 1 / 30.0)
 
 # ------------------------------------------------------------------ estoque
-estoque = None
-col_estoque_qtd = ""
 mapa_cod: dict[str, float] = {}
 mapa_desc: dict[str, float] = {}
+col_estoque_usada = ""
+avisos: list[str] = []
+
 if bytes_estoque is not None:
     try:
-        estoque = preparar_estoque(pd.read_excel(io.BytesIO(bytes_estoque)))
-        opcoes = [c for c in ("Saldo 1", "Saldo 2", "Saldo 3", "Saldo 5", "Estoque") if c in estoque.columns]
-        if opcoes:
-            col_estoque_qtd = st.sidebar.selectbox("Coluna de estoque", opcoes, index=0)
-            col_cod_est = "CÃ³d Confec_norm" if "CÃ³d Confec_norm" in estoque.columns else _coluna(estoque, "CÃ³d Confec", "Codigo", "CÃ³digo")
-            col_desc_est = _coluna(estoque, "DescriÃ§Ã£o", "Descricao", "Item")
-            valores = _numero(estoque[col_estoque_qtd])
+        est = preparar_estoque(_ler(bytes_estoque))
+        candidatas = [
+            c for c in ("Saldo 2", "Saldo 1", "Saldo 3", "Saldo 5", "Estoque")
+            if c in est.columns
+        ]
+        if candidatas:
+            col_estoque_usada = st.sidebar.selectbox(
+                "Coluna de estoque", candidatas, index=0
+            )
+            valores = _numero(est[col_estoque_usada])
+            col_cod_est = _coluna(
+                est, "Cód Confec", "Cod Confec", "Código", "Codigo",
+                "Cód Produto", "Cód. Produto", "Cod Produto", "Produto", "SKU",
+            )
             if col_cod_est:
-                mapa_cod = valores.groupby(estoque[col_cod_est].map(lambda v: _norm(normalizar_cod(v)))).sum().to_dict()
-            if col_desc_est:
-                mapa_desc = valores.groupby(estoque[col_desc_est].map(_norm)).sum().to_dict()
+                mapa_cod = (
+                    valores.groupby(est[col_cod_est].map(normalizar_cod))
+                    .sum().to_dict()
+                )
+            col_desc = _coluna(est, "Descrição", "Descricao", "Item")
+            if col_desc:
+                mapa_desc = (
+                    valores.groupby(est[col_desc].map(_norm)).sum().to_dict()
+                )
         else:
-            st.sidebar.warning("Nenhuma coluna de estoque reconhecida.")
+            avisos.append("Estoque sem coluna Saldo 1/2/3/5 ou Estoque reconhecida.")
     except Exception as erro:
-        st.sidebar.error(f"Falha ao ler estoque: {erro}")
+        avisos.append(f"Falha ao ler estoque: {erro}")
+else:
+    avisos.append("Envie o estoque para cruzar com as saídas.")
 
 
 def _estoque_de(codigo: str, descricao: str) -> float:
-    chave = _norm(normalizar_cod(codigo))
+    chave = str(normalizar_cod(codigo) or "").strip()
     if chave and chave in mapa_cod:
         return float(mapa_cod[chave])
     chave_desc = _norm(descricao)
@@ -214,88 +258,164 @@ def _estoque_de(codigo: str, descricao: str) -> float:
     return 0.0
 
 
+# ------------------------------------------------------------------- agregado
+group_cols = ["Codigo", "Descricao", "Tipo", "Marca"]
+agg = {
+    "Qtd": ("Qtd", "sum"),
+    "Receita": ("Receita", "sum"),
+    "Linhas": ("Qtd", "size"),
+}
+if df["Pedido"].ne("").any():
+    agg["Pedidos"] = ("Pedido", "nunique")
+
+prod = (
+    df.groupby(group_cols, as_index=False)
+    .agg(**agg)
+    .sort_values("Qtd", ascending=False)
+    .copy()
+)
+
+prod["Estoque atual"] = [
+    _estoque_de(c, d) for c, d in zip(prod["Codigo"], prod["Descricao"])
+]
+prod["Estoque médio"] = prod["Estoque atual"] * fator / 100.0
+prod["Saída/dia"] = prod["Qtd"] / dias
+prod["Saída/mês"] = prod["Qtd"] / meses
+prod["Cobertura (dias)"] = np.where(
+    prod["Saída/dia"] > 0, prod["Estoque médio"] / prod["Saída/dia"], np.nan
+)
+prod["Cobertura (meses)"] = np.where(
+    prod["Saída/mês"] > 0, prod["Estoque médio"] / prod["Saída/mês"], np.nan
+)
+prod["Saldo vs. estoque médio"] = prod["Estoque médio"] - prod["Saída/mês"]
+prod["Situação"] = np.select(
+    [
+        prod["Estoque atual"] <= 0,
+        prod["Saldo vs. estoque médio"] < 0,
+        prod["Saldo vs. estoque médio"] > prod["Saída/mês"],
+    ],
+    ["Sem estoque", "Abaixo do estoque médio", "Acima do estoque médio"],
+    default="Na média",
+)
+
+if avisos:
+    st.caption("⚠️ " + " · ".join(avisos))
+if col_estoque_usada:
+    encontrados = int((prod["Estoque atual"] > 0).sum())
+    st.caption(
+        f"Estoque médio = {col_estoque_usada} × {fator}% "
+        "(mesmo espírito do ajuste de Q.E.). "
+        f"Cobertura = estoque médio ÷ saída média. "
+        f"Produtos com estoque encontrado: {encontrados} de {len(prod)}."
+    )
+
 # ------------------------------------------------------------------- KPIs
 total_qtd = float(df["Qtd"].sum())
 total_receita = float(df["Receita"].sum())
-meddia = total_qtd / dias
-kpis = st.columns(6)
-kpis[0].metric("PeÃ§as saÃ­das", f"{total_qtd:,.0f}".replace(",", "."))
-kpis[1].metric("Receita (R$)", f"{total_receita:,.2f}".replace(",", "."))
-kpis[2].metric("Pedidos", df["Pedido"].replace("", np.nan).nunique() or len(df))
-kpis[3].metric("Produtos", df["Codigo"].nunique())
-kpis[4].metric("PerÃ­odo (dias)", dias)
-kpis[5].metric("SaÃ­da mÃ©dia/dia", f"{meddia:,.1f}".replace(",", "."))
+kpis = st.columns(4)
+kpis[0].metric("Peças saídas", fmt_num(total_qtd))
+kpis[1].metric("Receita (R$)", fmt_num(total_receita))
+kpis[2].metric("Produtos com saída", prod["Codigo"].nunique())
+kpis[3].metric("Saída média/dia", fmt_num(total_qtd / dias))
 
-# --------------------------------------------------------------- agregado
-group_cols = ["Codigo", "Descricao", "Tipo", "Marca"]
-agg = {"Qtd": ("Qtd", "sum"), "Receita": ("Receita", "sum")}
-if df["Pedido"].ne("").any():
-    agg["Pedidos"] = ("Pedido", "nunique")
-prod = df.groupby(group_cols, as_index=False).agg(**agg).sort_values("Qtd", ascending=False).copy()
+if bytes_estoque is not None and (mapa_cod or mapa_desc):
+    c1, c2, c3 = st.columns(3)
+    c1.metric("Estoque médio total", fmt_num(prod["Estoque médio"].sum()))
+    c2.metric(
+        "Itens abaixo da média",
+        int((prod["Situação"] == "Abaixo do estoque médio").sum()),
+    )
+    c3.metric(
+        "Itens sem estoque",
+        int((prod["Situação"] == "Sem estoque").sum()),
+    )
 
-prod["Estoque"] = [_estoque_de(c, d) for c, d in zip(prod["Codigo"], prod["Descricao"])]
-prod["Estoque ajustado"] = prod["Estoque"] * fator / 100.0
-prod["SaÃ­da/dia"] = prod["Qtd"] / dias
-prod["Cobertura (dias)"] = np.where(
-    prod["SaÃ­da/dia"] > 0, prod["Estoque ajustado"] / prod["SaÃ­da/dia"], np.nan
+st.markdown("---")
+
+# --------------------------------------------------------------- gráficos
+diario = (
+    df.groupby(df["Data"].dt.date, as_index=False)
+    .agg(Qtd=("Qtd", "sum"), Receita=("Receita", "sum"))
+    .rename(columns={"Data": "Data"})
 )
-prod["ProjeÃ§Ã£o 30d"] = prod["SaÃ­da/dia"] * 30
-prod["SugestÃ£o de reposiÃ§Ã£o"] = (prod["ProjeÃ§Ã£o 30d"] - prod["Estoque ajustado"]).clip(lower=0)
-
-st.caption(
-    f"Estoque ajustado = estoque atual Ã— {fator}% Â· cobertura = estoque ajustado Ã· saÃ­da mÃ©dia diÃ¡ria. "
-    "Quando nÃ£o hÃ¡ estoque informado, o ajuste Ã© considerado zero."
-)
-
-# ---------------------------------------------------------------- grÃ¡ficos
-diario = df.groupby(df["Data"].dt.date, as_index=False).agg(Qtd=("Qtd", "sum"), Receita=("Receita", "sum"))
-diario.columns = ["Data", "Qtd", "Receita"]
 
 col1, col2 = st.columns([3, 2])
 with col1:
-    st.markdown("### SaÃ­da por dia")
-    fig = px.bar(diario, x="Data", y="Qtd", labels={"Data": "Data", "Qtd": "PeÃ§as"})
+    st.markdown("### 🚚 Saída por dia")
+    fig = px.bar(diario, x="Data", y="Qtd", labels={"Data": "Data", "Qtd": "Peças"})
     fig.update_layout(template=template_plotly(), margin=dict(t=20))
     st.plotly_chart(fig, width="stretch")
 with col2:
-    st.markdown("### Top 15 produtos por saÃ­da")
+    st.markdown("### 🔥 Top 15 produtos por saída")
     top = prod.head(15).sort_values("Qtd")
     fig = px.bar(
         top, x="Qtd", y="Descricao", orientation="h",
-        labels={"Qtd": "PeÃ§as", "Descricao": "Produto"},
-        text="Qtd",
+        labels={"Qtd": "Peças", "Descricao": "Produto"}, text="Qtd",
     )
     fig.update_layout(template=template_plotly(), margin=dict(t=20, l=10))
     st.plotly_chart(fig, width="stretch")
 
 col3, col4 = st.columns(2)
 with col3:
-    st.markdown("### SaÃ­da por tipo de produto")
+    st.markdown("### 🧵 Saída por tipo de produto")
     por_tipo = df.groupby("Tipo", as_index=False)["Qtd"].sum().sort_values("Qtd", ascending=False)
     fig = px.pie(por_tipo, values="Qtd", names="Tipo", hole=0.55)
     fig.update_layout(template=template_plotly())
     st.plotly_chart(fig, width="stretch")
 with col4:
-    st.markdown("### SaÃ­da por marca")
+    st.markdown("### 🏷️ Saída por marca")
     por_marca = df.groupby("Marca", as_index=False)["Qtd"].sum().sort_values("Qtd", ascending=False)
-    fig = px.bar(por_marca, x="Marca", y="Qtd", labels={"Qtd": "PeÃ§as"})
+    fig = px.bar(por_marca, x="Marca", y="Qtd", labels={"Qtd": "Peças"})
     fig.update_layout(template=template_plotly())
     st.plotly_chart(fig, width="stretch")
 
+if bytes_estoque is not None and (mapa_cod or mapa_desc):
+    st.markdown("### ⚖️ Estoque médio × saída média mensal (top 20)")
+    comp = prod.head(20).sort_values("Qtd", ascending=True)
+    fig = px.bar(
+        comp, x=["Estoque médio", "Saída/mês"], y="Descricao",
+        orientation="h", barmode="group",
+        labels={"value": "Peças", "variable": "Base"},
+    )
+    fig.update_layout(template=template_plotly(), margin=dict(t=20, l=10))
+    st.plotly_chart(fig, width="stretch")
+
+st.markdown("---")
+
 # ------------------------------------------------------------------ tabela
-st.markdown("### SaÃ­da Ã— estoque por produto")
-colunas = [
-    "Codigo", "Descricao", "Tipo", "Marca", "Qtd", "Receita",
-    "Estoque", "Estoque ajustado", "SaÃ­da/dia", "Cobertura (dias)",
-    "ProjeÃ§Ã£o 30d", "SugestÃ£o de reposiÃ§Ã£o",
-]
+st.markdown("### 📋 Saída × estoque por produto")
+tabela = prod.rename(
+    columns={
+        "Codigo": "Cód. produto",
+        "Descricao": "Descrição",
+        "Tipo": "Tipo produto",
+        "Qtd": "Peças saídas",
+        "Receita": "R$ total",
+        "Linhas": "Linhas",
+        "Pedidos": "Pedidos",
+        "Saída/dia": "Saída/dia",
+        "Saída/mês": "Saída/mês",
+        "Cobertura (dias)": "Cobertura (dias)",
+        "Cobertura (meses)": "Cobertura (meses)",
+        "Saldo vs. estoque médio": "Saldo vs. média",
+    }
+)
+colunas = [c for c in [
+    "Cód. produto", "Descrição", "Tipo produto", "Marca", "Peças saídas",
+    "Receita", "Pedidos", "Estoque atual", "Estoque médio", "Saída/mês",
+    "Cobertura (dias)", "Cobertura (meses)", "Saldo vs. média", "Situação",
+] if c in tabela.columns]
+
 st.dataframe(
-    prod[colunas].rename(columns={
-        "Codigo": "CÃ³d. produto", "Descricao": "DescriÃ§Ã£o", "Tipo": "Tipo produto",
-        "Qtd": "PeÃ§as saÃ­das", "Receita": "R$ total", "Estoque": "Estoque atual",
-        "Estoque ajustado": f"Estoque ajustado ({fator}%)", "SaÃ­da/dia": "SaÃ­da/dia",
-        "Cobertura (dias)": "Cobertura (dias)", "ProjeÃ§Ã£o 30d": "ProjeÃ§Ã£o 30d",
-        "SugestÃ£o de reposiÃ§Ã£o": "SugestÃ£o de reposiÃ§Ã£o",
+    tabela[colunas].style.format({
+        "Receita": "{:,.2f}",
+        "Estoque atual": "{:,.0f}",
+        "Estoque médio": "{:,.0f}",
+        "Saída/dia": "{:,.1f}",
+        "Saída/mês": "{:,.0f}",
+        "Cobertura (dias)": "{:,.0f}",
+        "Cobertura (meses)": "{:,.1f}",
+        "Saldo vs. média": "{:+,.0f}",
     }),
     hide_index=True,
     width="stretch",
@@ -303,9 +423,8 @@ st.dataframe(
 )
 
 st.download_button(
-    "â¤“ Exportar anÃ¡lise (CSV)",
-    data=prod[colunas].to_csv(index=False, sep=";", decimal=",").encode("utf-8-sig"),
+    "⤓ Exportar análise (CSV)",
+    data=tabela[colunas].to_csv(index=False, sep=";", decimal=",").encode("utf-8-sig"),
     file_name="analise_saida_produto.csv",
     mime="text/csv",
 )
-

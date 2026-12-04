@@ -1,9 +1,11 @@
-"""Valida a página de saída de produto com a planilha histórica real."""
+﻿"""Valida a página de saída de produto com a planilha histórica real."""
 from __future__ import annotations
 
+import tempfile
 import unittest
 from pathlib import Path
 
+import pandas as pd
 from streamlit.testing.v1 import AppTest
 
 RAIZ = Path(__file__).resolve().parents[2]
@@ -12,22 +14,70 @@ PLANILHA = Path(r"C:\Users\User\Downloads\CONSIDERAÇÕES\Analise de chug do bur
 
 @unittest.skipUnless(PLANILHA.exists(), "planilha histórica não disponível nesta máquina")
 class TestPaginaSaida(unittest.TestCase):
+    def _app(self) -> AppTest:
+        at = AppTest.from_file(
+            str(RAIZ.parent / "paginas" / "analise_saida_produto.py"),
+            default_timeout=120,
+        )
+        at.run()
+        self.assertFalse(at.exception, at.exception)
+        return at
+
+    def _enviar(self, at: AppTest, chave: str, caminho: Path) -> None:
+        uploader = at.file_uploader(key=chave)
+        self.assertIsNotNone(uploader, f"uploader {chave} não encontrado")
+        uploader.set_value([(
+            caminho.name,
+            caminho.read_bytes(),
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        )])
+        at.run()
+
     def test_renderiza_com_historico(self):
-        at = AppTest.from_file(str(RAIZ.parent / "paginas" / "analise_saida_produto.py"), default_timeout=120)
-        at.run()
-        self.assertFalse(at.exception, at.exception)
-
-        uploader = at.file_uploader(key="saida_vendas")
-        self.assertIsNotNone(uploader, "uploader de histórico não encontrado")
-        uploader.set_value([(PLANILHA.name, PLANILHA.read_bytes(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")])
-        at.run()
+        at = self._app()
+        self._enviar(at, "saida_vendas", PLANILHA)
 
         self.assertFalse(at.exception, at.exception)
-        self.assertGreaterEqual(len(at.metric), 6)
+        self.assertGreaterEqual(len(at.metric), 4)
         self.assertGreater(len(at.dataframe), 0)
         colunas = list(at.dataframe[0].value.columns)
-        self.assertTrue(any("Estoque ajustado" in str(c) for c in colunas), colunas)
-        self.assertTrue(any("reposi" in str(c) for c in colunas), colunas)
+        self.assertTrue(any("Estoque" in str(c) for c in colunas), colunas)
+        self.assertTrue(any("Situa" in str(c) for c in colunas), colunas)
+
+    def test_cruza_com_estoque_e_fator(self):
+        historico = pd.read_excel(PLANILHA)
+        col_prod = next(c for c in historico.columns if "Produto" in str(c))
+        col_desc = next(c for c in historico.columns if "Descri" in str(c))
+        amostra = (
+            historico[[col_prod, col_desc]]
+            .dropna()
+            .drop_duplicates()
+            .head(30)
+        )
+        estoque = pd.DataFrame({
+            "Cód Confec": amostra[col_prod].astype(str),
+            "Descrição": amostra[col_desc].astype(str),
+            "Saldo 2": 10,
+        })
+
+        with tempfile.TemporaryDirectory() as pasta:
+            caminho = Path(pasta) / "estoque_teste.xlsx"
+            estoque.to_excel(caminho, index=False)
+
+            at = self._app()
+            self._enviar(at, "saida_vendas", PLANILHA)
+            self._enviar(at, "saida_estoque", caminho)
+
+            self.assertFalse(at.exception, at.exception)
+            colunas = list(at.dataframe[0].value.columns)
+            self.assertTrue(any("Estoque médio" in str(c) for c in colunas), colunas)
+            self.assertTrue(any("Cobertura" in str(c) for c in colunas), colunas)
+            # O fator padrão é 110%, então o estoque médio deve ser > estoque atual.
+            tabela = at.dataframe[0].value
+            self.assertGreater(
+                float(tabela["Estoque médio"].sum()),
+                float(tabela["Estoque atual"].sum()),
+            )
 
 
 if __name__ == "__main__":
