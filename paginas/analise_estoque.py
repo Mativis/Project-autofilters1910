@@ -191,7 +191,10 @@ def calcular_compra_sugerida(row):
         teto_val = float(teto)
         # Teto zerado/negativo = não configurado: não limita a compra.
         if teto_val > 0 and teto_val < sug_bruta:
-            sug_bruta = teto_val
+            # Teto fracionado (ex.: 0,53): arredonda para cima para não zerar.
+            sug_bruta = max(1, math.ceil(teto_val)) if teto_val < 1 else math.floor(teto_val)
+            # Nunca sugerir acima da necessidade bruta.
+            sug_bruta = min(sug_bruta, math.ceil(abs(float(s5)) * 1.1))
     if sug_bruta < 0:
         sug_bruta = 0
     return int(max(0, sug_bruta))
