@@ -191,10 +191,8 @@ def calcular_compra_sugerida(row):
         teto_val = float(teto)
         # Teto zerado/negativo = não configurado: não limita a compra.
         if teto_val > 0 and teto_val < sug_bruta:
-            # Teto fracionado (ex.: 0,53): arredonda para cima para não zerar.
-            sug_bruta = max(1, math.ceil(teto_val)) if teto_val < 1 else math.floor(teto_val)
-            # Nunca sugerir acima da necessidade bruta.
-            sug_bruta = min(sug_bruta, math.ceil(abs(float(s5)) * 1.1))
+            # Arredondar para baixo do teto sempre.
+            sug_bruta = math.floor(teto_val)
     if sug_bruta < 0:
         sug_bruta = 0
     return int(max(0, sug_bruta))
@@ -204,7 +202,7 @@ def classificar_compra(row):
     """Classifica a necessidade de compra pelo Saldo 5 x Teto (Tec Faz x Confec).
 
     - Acima: S5 > 0
-    - Cr?tico: S5 < 0 e |S5| > Teto (d?ficit acima do teto configurado)
+    - Crítico: S5 < 0 e |S5| > Teto (d?ficit acima do teto configurado)
     - Abaixo: S5 < 0 e |S5| <= Teto
     - Abaixo (teto zerado/sem teto): S5 < 0 sem teto configurado
     """
@@ -219,10 +217,10 @@ def classificar_compra(row):
     teto = row.get(tec_col)
     if pd.notna(teto):
         teto_val = float(teto)
-        # Teto zerado/negativo = n?o configurado (n?o limita e n?o gera "Cr?tico").
+        # Teto zerado/negativo = não configurado (não limita e não gera "Crítico").
         if teto_val > 0:
             if abs(s5) > teto_val:
-                return "Cr?tico"
+                return "Crítico"
             return "Abaixo"
     # Sem teto configurado: S5 negativo continua aparecendo como necessidade.
     return "Abaixo"
@@ -412,7 +410,7 @@ df_compra["Compra Sugerida Bruta"] = np.where(
     0,
 )
 
-qtd_itens_sug = int((df_compra["Compra Sugerida"] > 0).sum())
+qtd_itens_sug = int(((df_compra["Saldo 5"] < 0) & df_compra["Saldo 5"].notna()).sum())
 total_sug = float(df_compra["Compra Sugerida"].sum())
 
 c1k, c2k, c3k = st.columns(3)
@@ -426,7 +424,7 @@ with c3k:
 if qtd_itens_sug == 0:
     st.info("Não há itens com Saldo 5 negativo no filtro atual.")
 else:
-    df_sug = df_compra[df_compra["Compra Sugerida"] > 0].copy()
+    df_sug = df_compra[(df_compra["Saldo 5"] < 0) & df_compra["Saldo 5"].notna()].copy()
     df_sug = df_sug.sort_values("Compra Sugerida", ascending=False)
     df_sug["Item"] = (
         para_texto(df_sug["Descrição"]).str.slice(0, 40)
@@ -590,7 +588,7 @@ with pd.ExcelWriter(buffer, engine="xlsxwriter") as writer:
         .reset_index()
         .to_excel(writer, index=False, sheet_name="Resumo")
     )
-    df_export[df_export["Compra Sugerida"] > 0].to_excel(
+    df_export[(df_export["Saldo 5"] < 0) & df_export["Saldo 5"].notna()].to_excel(
         writer, index=False, sheet_name="Compra Sugerida"
     )
 

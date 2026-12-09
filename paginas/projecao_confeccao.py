@@ -433,8 +433,8 @@ def preparar_compra(df):
             teto_val = float(teto)
             # Teto zerado/negativo = n?o configurado: n?o limita a compra.
             if teto_val > 0 and teto_val < sugerida:
-                # Teto fracionado (ex.: 0,53): arredonda para cima para n?o zerar.
-                sugerida = max(1, math.ceil(teto_val)) if teto_val < 1 else math.floor(teto_val)
+                # Arredondar para baixo do teto sempre.
+                sugerida = math.floor(teto_val)
         return int(max(0, math.floor(sugerida)))
 
     estoque["Compra Sugerida"] = estoque.apply(calcular_sugestao, axis=1)
@@ -508,7 +508,9 @@ def classificar_compra(estoque, historico, capacidades):
     if estoque is None or estoque.empty:
         return pd.DataFrame(), pd.DataFrame()
 
-    alvo = estoque[estoque["Compra Sugerida"] > 0].copy()
+    # Mostra itens com necessidade (Saldo 5 < 0), mesmo quando o teto arredonda para 0.
+    saldo5 = pd.to_numeric(estoque.get("Saldo 5"), errors="coerce")
+    alvo = estoque[(saldo5 < 0) & saldo5.notna()].copy()
     if alvo.empty:
         return alvo, pd.DataFrame()
 
