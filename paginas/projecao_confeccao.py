@@ -429,8 +429,11 @@ def preparar_compra(df):
             return 0
         sugerida = math.ceil(abs(float(saldo5)) * 1.1)
         teto = row.get("Teto")
-        if pd.notna(teto) and float(teto) >= 0:
-            sugerida = min(sugerida, float(teto))
+        if pd.notna(teto):
+            teto_val = float(teto)
+            # Teto zerado/negativo = n?o configurado: n?o limita a compra.
+            if teto_val > 0:
+                sugerida = min(sugerida, teto_val)
         return int(max(0, math.floor(sugerida)))
 
     estoque["Compra Sugerida"] = estoque.apply(calcular_sugestao, axis=1)
