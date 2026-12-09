@@ -41,19 +41,21 @@ COR_AVISO = colors.HexColor("#a16207")
 
 # (coluna do DataFrame, título no PDF, largura fixa em mm, tipo)
 COLUNAS = [
-    ("Marca", "Marca", 21, "texto"),
-    ("Cód Confec", "Cód.<br/>confec.", 19, "texto"),
+    ("Marca", "Marca", 18, "texto"),
+    ("Cód Confec", "Cód.<br/>confec.", 16, "texto"),
     ("Descrição", "Descrição do item", None, "texto"),
-    ("Tamanho", "Tam.", 21, "centro"),
-    ("Saldo 5", "Saldo 5<br/>projetado", 14, "numero"),
-    ('Tec Faz "x" Confec', "Teto<br/>Tec × Conf.", 16, "numero"),
-    ("Compra Sugerida Bruta", "Bruta<br/>|S5| × 1,1", 17, "numero"),
-    ("Compra Sugerida", "Compra<br/>sugerida", 19, "numero"),
-    ("Saldo 1", "Saldo 1<br/>físico", 13, "numero"),
-    ("Saldo 2", "Saldo 2<br/>+ trânsito", 14, "numero"),
-    ("Saldo 3", "Saldo 3<br/>+ confec.", 13, "numero"),
-    ("Demanda", "Demanda<br/>aberta", 14, "numero"),
-    ("Situação do item", "Situação", 22, "situacao"),
+    ("Tecido Principal", "Tecido<br/>principal", 28, "texto"),
+    ("Tamanho", "Tam.", 18, "centro"),
+    ("Saldo 5", "Saldo 5<br/>projetado", 13, "numero"),
+    ('Tec Faz "x" Confec', "Teto<br/>Tec × Conf.", 14, "numero"),
+    ("Compra Sugerida Bruta", "Bruta<br/>|S5| × 1,1", 15, "numero"),
+    ("Compra Sugerida", "Compra<br/>sugerida", 16, "numero"),
+    ("Classificação Compra", "Classif.<br/>compra", 14, "classif_compra"),
+    ("Saldo 1", "Saldo 1<br/>físico", 11, "numero"),
+    ("Saldo 2", "Saldo 2<br/>+ trânsito", 12, "numero"),
+    ("Saldo 3", "Saldo 3<br/>+ confec.", 11, "numero"),
+    ("Demanda", "Demanda<br/>aberta", 12, "numero"),
+    ("Situação do item", "Situação", 18, "situacao"),
 ]
 
 # A planilha usa rótulos longos com emoji; no PDF cabem versões curtas.
@@ -196,6 +198,23 @@ def _situacao(valor):
         if procurado in chave:
             return Paragraph(f'<font color="#{cor.hexval()[2:]}">{rotulo}</font>', ESTILO_CELULA)
     return Paragraph(texto, ESTILO_CELULA)
+
+
+def _classif_compra(valor):
+    """Rótulo colorido para a classificação de compra."""
+    texto = _pdf_texto(valor) or "-"
+    chave = texto.casefold()
+    if "crit" in chave:
+        cor = COR_PERIGO
+    elif "abaixo" in chave:
+        cor = COR_DESTAQUE
+    elif "acima" in chave:
+        cor = COR_OK
+    elif "zerado" in chave:
+        cor = COR_MUTED
+    else:
+        cor = COR_MUTED
+    return Paragraph(f'<font color="#{cor.hexval()[2:]}"><b>{texto}</b></font>', ESTILO_CELULA_CENTRO)
 
 
 class _CanvasPaginado(canvas.Canvas):
@@ -424,6 +443,8 @@ def gerar_pdf_compra_sugerida(df_pdf, data_referencia=None):
                     linha.append(numero)
             elif tipo == "situacao":
                 linha.append(_situacao(valor))
+            elif tipo == "classif_compra":
+                linha.append(_classif_compra(valor))
             elif tipo == "centro":
                 linha.append(
                     Paragraph(_texto_tamanho(valor), ESTILO_CELULA_CENTRO)
@@ -494,7 +515,9 @@ def gerar_pdf_compra_sugerida(df_pdf, data_referencia=None):
         'Compra sugerida = menor valor entre <b>|Saldo 5| × 1,1</b> (arredondado '
         'para cima) e o teto <b>"Tec Faz x Confec"</b>. Valores em '
         '<font color="#b45309"><b>âmbar</b></font> foram limitados pelo teto. '
-        "Saldo 5 negativo indica necessidade de reposição.",
+        'Classificação: <font color="#047857"><b>Acima</b></font> (S5 &gt; 0), '
+        '<font color="#b45309"><b>Abaixo</b></font> (S5 &lt; 0 e |S5| ≤ Teto), '
+        '<font color="#b42318"><b>Crítico</b></font> (S5 &lt; 0 e |S5| &gt; Teto).',
         ESTILO_LEGENDA,
     )
     ordenacao = Paragraph(

@@ -161,6 +161,21 @@ tec_col = 'Tec Faz "x" Confec'
 df[tec_col] = pd.to_numeric(df.get(tec_col), errors="coerce") if tec_col in df.columns else np.nan
 df["Saldo 5"] = pd.to_numeric(df.get("Saldo 5"), errors="coerce")
 
+# Tecido principal do código (nome pode variar conforme a planilha)
+_col_tecido = next(
+    (c for c in df.columns if str(c).strip().lower() in (
+        "tecido principal", "tecido", "materia prima", "matéria prima",
+        "materia-prima", "matéria-prima", "mat prima", "mp",
+    )),
+    None,
+)
+if _col_tecido and _col_tecido != "Tecido Principal":
+    df["Tecido Principal"] = df[_col_tecido].astype(str).replace({"nan": "", "None": "", "<NA>": ""}).str.strip()
+elif "Tecido Principal" in df.columns:
+    df["Tecido Principal"] = df["Tecido Principal"].astype(str).replace({"nan": "", "None": "", "<NA>": ""}).str.strip()
+else:
+    df["Tecido Principal"] = ""
+
 def calcular_compra_sugerida(row):
     s5 = row.get("Saldo 5")
     if pd.isna(s5):
@@ -180,12 +195,39 @@ def calcular_compra_sugerida(row):
         sug_bruta = 0
     return int(max(0, sug_bruta))
 
+
+def classificar_compra(row):
+    """Classifica a necessidade de compra pelo Saldo 5 x Teto (Tec Faz x Confec).
+
+    - Acima: S5 > 0
+    - Abaixo: S5 < 0, mas |S5| <= Teto (compra cabe no teto)
+    - Crítico: S5 < 0 e |S5| > Teto (déficit acima do teto)
+    """
+    s5 = row.get("Saldo 5")
+    if pd.isna(s5):
+        return "Sem dados"
+    s5 = float(s5)
+    if s5 > 0:
+        return "Acima"
+    if s5 == 0:
+        return "Zerado"
+    teto = row.get(tec_col)
+    if pd.notna(teto):
+        teto_val = float(teto)
+        if abs(s5) > teto_val:
+            return "Crítico"
+        return "Abaixo"
+    # Sem teto informado: S5 negativo é tratado como abaixo.
+    return "Abaixo"
+
+
 df["Compra Sugerida"] = df.apply(calcular_compra_sugerida, axis=1)
 df["Compra Sugerida Bruta"] = np.where(
     df["Saldo 5"] < 0,
     np.ceil(np.abs(df["Saldo 5"]) * 1.1),
     0,
 )
+df["Classificação Compra"] = df.apply(classificar_compra, axis=1)
 
 
 def classificar_item(row):
@@ -405,11 +447,13 @@ else:
         "Marca",
         "Cód Confec",
         "Descrição",
+        "Tecido Principal",
         "Tamanho",
         "Saldo 5",
         tec_col if tec_col in df_sug.columns else None,
         "Compra Sugerida Bruta",
         "Compra Sugerida",
+        "Classificação Compra",
         "Saldo 1",
         "Saldo 2",
         "Saldo 3",
@@ -423,14 +467,16 @@ else:
         "Marca": st.column_config.TextColumn("Marca", width="small"),
         "Cód Confec": st.column_config.TextColumn("Cód Confec", width="small"),
         "Descrição": st.column_config.TextColumn("Descrição", width="large"),
+        "Tecido Principal": st.column_config.TextColumn("Tecido Principal", width="medium"),
         "Tamanho": st.column_config.TextColumn("Tamanho", width="small"),
         "Saldo 5": st.column_config.NumberColumn("Saldo 5 (projetado)", format="%d"),
         "Compra Sugerida Bruta": st.column_config.NumberColumn("|Saldo 5| × 1,1 (ceil)", format="%d"),
         "Compra Sugerida": st.column_config.NumberColumn("Compra Sugerida", format="%d"),
+        "Classificação Compra": st.column_config.TextColumn("Classificação", width="small"),
         "Saldo 1": st.column_config.NumberColumn("Saldo 1", format="%d"),
         "Saldo 2": st.column_config.NumberColumn("Saldo 2", format="%d"),
         "Saldo 3": st.column_config.NumberColumn("Saldo 3", format="%d"),
-        "Demanda": st.column_config.NumberColumn("Demanda", format="%d"),
+        "Demanda": st.column_config.NumberColumn("Demanda (pedidos)", format="%d"),
         "Situação do item": st.column_config.TextColumn("Situação", width="medium"),
     }
     if tec_col in tabela_sug.columns:
