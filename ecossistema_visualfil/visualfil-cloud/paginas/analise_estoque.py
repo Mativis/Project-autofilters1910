@@ -216,14 +216,14 @@ def classificar_compra(row):
     teto = row.get(tec_col)
     if pd.notna(teto):
         teto_val = float(teto)
-        # Teto zerado = sem capacidade configurada: necessidade => Cr?tico.
+        # Teto zerado = sem capacidade configurada: necessidade => Crítico.
         if teto_val <= 0:
-            return "Cr?tico"
+            return "Crítico"
         if abs(s5) > teto_val:
-            return "Cr?tico"
+            return "Crítico"
         return "Abaixo"
-    # Sem teto informado: S5 negativo = necessidade sem refer?ncia de teto => Cr?tico.
-    return "Cr?tico"
+    # Sem teto informado: S5 negativo = necessidade sem refer?ncia de teto => Crítico.
+    return "Crítico"
 
 df["Compra Sugerida"] = df.apply(calcular_compra_sugerida, axis=1)
 df["Compra Sugerida Bruta"] = np.where(
