@@ -202,9 +202,8 @@ def classificar_compra(row):
     """Classifica a necessidade de compra pelo Saldo 5 x Teto (Tec Faz x Confec).
 
     - Acima: S5 > 0
-    - Crítico: S5 < 0 e |S5| > Teto (d?ficit acima do teto configurado)
     - Abaixo: S5 < 0 e |S5| <= Teto
-    - Abaixo (teto zerado/sem teto): S5 < 0 sem teto configurado
+    - Cr?tico: S5 < 0 e |S5| > Teto (inclui teto zerado/sem teto configurado)
     """
     s5 = row.get("Saldo 5")
     if pd.isna(s5):
@@ -217,13 +216,14 @@ def classificar_compra(row):
     teto = row.get(tec_col)
     if pd.notna(teto):
         teto_val = float(teto)
-        # Teto zerado/negativo = não configurado (não limita e não gera "Crítico").
-        if teto_val > 0:
-            if abs(s5) > teto_val:
-                return "Crítico"
-            return "Abaixo"
-    # Sem teto configurado: S5 negativo continua aparecendo como necessidade.
-    return "Abaixo"
+        # Teto zerado = sem capacidade configurada: necessidade => Cr?tico.
+        if teto_val <= 0:
+            return "Cr?tico"
+        if abs(s5) > teto_val:
+            return "Cr?tico"
+        return "Abaixo"
+    # Sem teto informado: S5 negativo = necessidade sem refer?ncia de teto => Cr?tico.
+    return "Cr?tico"
 
 df["Compra Sugerida"] = df.apply(calcular_compra_sugerida, axis=1)
 df["Compra Sugerida Bruta"] = np.where(
