@@ -393,8 +393,22 @@ df_compra["Compra Sugerida Bruta"] = np.where(
     0,
 )
 
-qtd_itens_sug = int(((df_compra["Saldo 5"] < 0) & df_compra["Saldo 5"].notna()).sum())
-total_sug = float(df_compra["Compra Sugerida"].sum())
+df_sug = df_compra[
+    (df_compra["Saldo 5"] < 0) & df_compra["Saldo 5"].notna()
+].copy()
+classificacoes_compra = sorted(
+    df_sug["Classificação Compra"].dropna().unique().tolist()
+)
+classificacoes_sel = st.multiselect(
+    "Classificação da compra sugerida",
+    options=classificacoes_compra,
+    default=classificacoes_compra,
+    key="analise_estoque_classificacao_compra",
+)
+df_sug = df_sug[df_sug["Classificação Compra"].isin(classificacoes_sel)].copy()
+df_sug = df_sug.sort_values("Compra Sugerida", ascending=False)
+qtd_itens_sug = len(df_sug)
+total_sug = float(df_sug["Compra Sugerida"].sum())
 
 c1k, c2k, c3k = st.columns(3)
 with c1k:
@@ -404,11 +418,9 @@ with c2k:
 with c3k:
     st.markdown(card('Teto "Tec Faz x Confec"', "aplicado quando menor que |S5|×1,1", "regra conforme solicitação"), unsafe_allow_html=True)
 
-if qtd_itens_sug == 0:
-    st.info("Não há itens com Saldo 5 negativo no filtro atual.")
+if df_sug.empty:
+    st.info("Nenhum item de compra sugerida corresponde à classificação selecionada.")
 else:
-    df_sug = df_compra[(df_compra["Saldo 5"] < 0) & df_compra["Saldo 5"].notna()].copy()
-    df_sug = df_sug.sort_values("Compra Sugerida", ascending=False)
     df_sug["Item"] = (
         para_texto(df_sug["Descrição"]).str.slice(0, 40)
         + " ("
@@ -477,7 +489,7 @@ else:
     )
 
     st.caption(
-        "O PDF abaixo lista **todos** os itens com compra sugerida no filtro atual "
+        "O PDF respeita os filtros atuais de marca, classificação e demais seleções "
         "(não apenas o Top N do gráfico)."
     )
     st.download_button(
