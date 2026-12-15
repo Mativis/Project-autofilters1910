@@ -465,6 +465,21 @@ def pagina_kanban():
         (df_kanban["QtdRet"] / qtd_segura * 100).fillna(0).clip(0, 100)
     )
 
+    # Observa??o do pedido (coluna opcional da planilha de pedidos)
+    _col_obs = next(
+        (c for c in df_kanban.columns if str(c).strip().lower() in (
+            "observa??o do pedido", "observacao do pedido", "observa??o", "observacao", "obs",
+        )),
+        None,
+    )
+    if _col_obs:
+        df_kanban["Observação do Pedido"] = (
+            df_kanban[_col_obs].astype(str)
+            .replace({"nan": "", "None": "", "<NA>": ""}).str.strip()
+        )
+    else:
+        df_kanban["Observação do Pedido"] = ""
+
     if df_kanban.empty:
         st.warning("Nenhum pedido encontrado para os códigos com Saldo 2 negativo no Estoque.")
         st.stop()
@@ -532,6 +547,12 @@ def pagina_kanban():
                 "código e distribuída entre os pedidos mais urgentes, sem "
                 "ultrapassar o Saldo em aberto de cada pedido."
             ),
+        )
+
+        mostrar_obs = st.checkbox(
+            "Mostrar coluna Observação do Pedido",
+            value=False,
+            help="Exibe a coluna 'Observação do Pedido' da planilha de pedidos no kanban, na impressão e no Excel.",
         )
 
     # ==================== REGRA: Saldo ≤ 4% da Qtd ====================
@@ -665,25 +686,27 @@ def pagina_kanban():
     )
 
 
-    def html_sheet(df_col):
-        """Monta o HTML de uma planilha (uma linha por item) de uma confecção"""
+    def html_sheet(df_col, mostrar_obs=False):
+        """Monta o HTML de uma planilha (uma linha por item) de uma confec??o"""
         linhas = []
         for _, row in df_col.iterrows():
             cls = classe_prioridade(row["Prioridade"])
             pedido = html.escape(fmt_compra(row["Compra"]))
-            cod = html.escape(str(row["Cód Confec"]))
+            cod = html.escape(str(row["C?d Confec"]))
             desc = html.escape(str(row["Confeccionado"]).strip())
-            conf = html.escape(str(row["Confecção"]))
+            conf = html.escape(str(row["Confec??o"]))
             qtd = fmt_num(row["Saldo"])
             qe = fmt_num(row["Q.E"])
             data = fmt_data(row["Dt Entrega"])
             prio = html.escape(str(row["Prioridade"]))
-            prio_txt = ("⚠️ " if row["Prioridade"] == "Atrasado" else "") + prio
+            prio_txt = ("?? " if row["Prioridade"] == "Atrasado" else "") + prio
             dias_txt = html.escape(texto_dias(row["Dt Entrega"]))
             etapa = str(row.get("Classificacao", SEM_CLASSIFICACAO))
             etapa_cls = classe_rastreabilidade(etapa)
-            marca = html.escape(str(row.get("Marca", "—")))
+            marca = html.escape(str(row.get("Marca", "?")))
+            obs = html.escape(str(row.get("Observação do Pedido", "") or "").strip())
 
+            td_obs = f'<td class="kb-desc-cell">{obs}</td>' if mostrar_obs else ""
             linhas.append(
                 f'<tr class="row-{cls}">'
                 f'<td class="kb-pedido-cell">{pedido}</td>'
@@ -697,23 +720,27 @@ def pagina_kanban():
                 f'<span class="kb-stage-dot {etapa_cls}"></span>{html.escape(etapa)}</span></td>'
                 f'<td><span class="kb-badge {cls}">{prio_txt}</span></td>'
                 f'<td class="kb-marca-cell">{marca}</td>'
+                + td_obs +
                 "</tr>"
             )
 
+        th_obs = "<th>Observação</th>" if mostrar_obs else ""
+        td_obs_foot = "<td></td>" if mostrar_obs else ""
         return (
             '<div class="kb-sheet-wrap">'
             '<table class="kb-sheet">'
             "<thead><tr>"
             "<th>Pedido</th>"
-            "<th>Cód Confec</th>"
-            "<th>Descrição</th>"
-            "<th>Confecção</th>"
+            "<th>C?d Confec</th>"
+            "<th>Descri??o</th>"
+            "<th>Confec??o</th>"
             '<th style="text-align:right">Quantidade</th>'
             '<th style="text-align:right" title="Quantidade Emergencial">Q.E</th>'
             "<th>Data de Entrega</th>"
-            "<th>Classificação</th>"
+            "<th>Classifica??o</th>"
             "<th>Prioridade</th>"
             "<th>Marca</th>"
+            + th_obs +
             "</tr></thead>"
             "<tbody>" + "".join(linhas) + "</tbody>"
             "<tfoot><tr>"
@@ -721,10 +748,10 @@ def pagina_kanban():
             f'<td class="kb-num">{fmt_num(df_col["Saldo"].sum())}</td>'
             f'<td class="kb-num kb-qe">{fmt_num(df_col["Q.E"].sum())}</td>'
             '<td colspan="4"></td>'
+            + td_obs_foot +
             "</tr></tfoot>"
             "</table></div>"
         )
-
 
     # ==================== IMPRESSÃO (NOVA GUIA) ====================
 
@@ -874,7 +901,7 @@ def pagina_kanban():
     """
 
 
-    def gerar_html_impressao(df_dados, incluir_resumo=True, confeccao_destaque=None):
+    def gerar_html_impressao(df_dados, incluir_resumo=True, confeccao_destaque=None, mostrar_obs=False):
         """Gera um documento HTML completo e autocontido, pronto para impressão.
 
         Com ``confeccao_destaque`` o documento fica focado em uma única confecção
@@ -904,13 +931,15 @@ def pagina_kanban():
             for _, row in d.iterrows():
                 prio_val = str(row["Prioridade"])
                 cls = classe_prioridade(prio_val)
-                prio_txt = html.escape(("⚠️ " if prio_val == "Atrasado" else "") + prio_val)
+                prio_txt = html.escape(("?? " if prio_val == "Atrasado" else "") + prio_val)
                 etapa = str(row.get("Classificacao", SEM_CLASSIFICACAO))
                 etapa_cls = classe_rastreabilidade(etapa)
+                obs = html.escape(str(row.get("Observação do Pedido", "") or "").strip())
+                td_obs = f'<td class="desc">{obs}</td>' if mostrar_obs else ""
                 linhas.append(
                     "<tr>"
                     f'<td>{html.escape(fmt_compra(row["Compra"]))}</td>'
-                    f'<td>{html.escape(str(row["Cód Confec"]))}</td>'
+                    f'<td>{html.escape(str(row["C?d Confec"]))}</td>'
                     f'<td class="desc">{html.escape(str(row["Confeccionado"]))}</td>'
                     f'<td class="conf">{conf_esc}</td>'
                     f'<td class="num">{fmt_num(row["Saldo"])}</td>'
@@ -919,16 +948,20 @@ def pagina_kanban():
                     f'<span class="dias">{html.escape(texto_dias(row["Dt Entrega"]))}</span></td>'
                     f'<td><span class="stage {etapa_cls}">{html.escape(etapa)}</span></td>'
                     f'<td><span class="badge {cls}">{prio_txt}</span></td>'
-                    f'<td class="marca">{html.escape(str(row.get("Marca", "—")))}</td>'
+                    f'<td class="marca">{html.escape(str(row.get("Marca", "?")))}</td>'
+                    + td_obs +
                     "</tr>"
                 )
 
+            th_obs = "<th>Observação</th>" if mostrar_obs else ""
+            td_obs_foot = "<td></td>" if mostrar_obs else ""
             tabela = (
                 "<table>"
                 "<thead><tr>"
-                "<th>Pedido</th><th>Cód Confec</th><th>Descrição</th><th>Confecção</th>"
+                "<th>Pedido</th><th>C?d Confec</th><th>Descri??o</th><th>Confec??o</th>"
                 '<th class="num-h">Quantidade</th><th class="num-h">Q.E</th>'
-                "<th>Data de Entrega</th><th>Classificação</th><th>Prioridade</th><th>Marca</th>"
+                "<th>Data de Entrega</th><th>Classifica??o</th><th>Prioridade</th><th>Marca</th>"
+                + th_obs +
                 "</tr></thead>"
                 "<tbody>" + "".join(linhas) + "</tbody>"
                 "<tfoot><tr>"
@@ -936,6 +969,7 @@ def pagina_kanban():
                 f'<td class="num">{total_un}</td>'
                 f'<td class="num qe">{fmt_num(d["Q.E"].sum())}</td>'
                 '<td colspan="4"></td>'
+                + td_obs_foot +
                 "</tr></tfoot>"
                 "</table>"
             )
@@ -1066,8 +1100,8 @@ def pagina_kanban():
         return (nome or "Kanban")[:31]
 
 
-    def gerar_excel_conf(df_col, confeccao):
-        """Gera um .xlsx formatado, o mais próximo possível da visualização em tela."""
+    def gerar_excel_conf(df_col, confeccao, mostrar_obs=False):
+        """Gera um .xlsx formatado, o mais pr?ximo poss?vel da visualiza??o em tela."""
         C_PRIMARIA = "#667eea"
         C_BORDA = "#d9dfec"
         C_BORDA_SOFT = "#eef1f7"
@@ -1344,8 +1378,11 @@ def pagina_kanban():
             (8, 8, 14),
             (9, 9, 14),
         ]
+        if mostrar_obs:
+            larguras.append((10, 10, 36))
         for ini, fim, larg in larguras:
             ws.set_column(ini, fim, larg)
+        ultima_col = 10 if mostrar_obs else 9
 
         # ---------- Cabeçalho da folha ----------
         ws.set_row(0, 30)
@@ -1399,6 +1436,8 @@ def pagina_kanban():
         ws.write(linha_head, 7, "CLASSIFICAÇÃO", f_head_centro)
         ws.write(linha_head, 8, "PRIORIDADE", f_head_centro)
         ws.write(linha_head, 9, "MARCA", f_head)
+        if mostrar_obs:
+            ws.write(linha_head, 10, "OBSERVAÇÃO DO PEDIDO", f_head)
 
         # ---------- Linhas ----------
         for i, (_, row) in enumerate(linhas):
@@ -1444,6 +1483,8 @@ def pagina_kanban():
             ws.write(r, 7, etapa, f_badge_etapa[etapa])
             ws.write(r, 8, texto_prio, f_badge[prio])
             ws.write(r, 9, str(row.get("Marca", "—")), f_celula_conf_alt if alt else f_celula_conf)
+            if mostrar_obs:
+                ws.write(r, 10, str(row.get("Observação do Pedido", "") or "").strip(), f_celula_alt if alt else f_celula)
 
         # ---------- Total ----------
         linha_total = linha_head + 1 + n_linhas
@@ -1453,10 +1494,10 @@ def pagina_kanban():
         )
         ws.write_number(linha_total, 4, float(df_col["Saldo"].sum()), f_total_num)
         ws.write_number(linha_total, 5, float(df_col["Q.E"].sum()), f_total_qe)
-        ws.merge_range(linha_total, 6, linha_total, 9, "", f_total_vazio)
+        ws.merge_range(linha_total, 6, linha_total, ultima_col, "", f_total_vazio)
 
         # ---------- Aparência / impressão ----------
-        ws.autofilter(linha_head, 0, linha_total - 1, 9)
+        ws.autofilter(linha_head, 0, linha_total - 1, ultima_col)
         ws.freeze_panes(linha_head + 1, 0)
         ws.hide_gridlines(2)
         ws.set_landscape()
@@ -1464,20 +1505,20 @@ def pagina_kanban():
         ws.fit_to_pages(1, 0)
         ws.repeat_rows(linha_head)
         ws.set_margins(0.4, 0.4, 0.5, 0.4)
-        ws.print_area(0, 0, linha_total, 9)
+        ws.print_area(0, 0, linha_total, ultima_col)
         ws.set_zoom(90)
 
         workbook.close()
         return buffer.getvalue()
 
 
-    def render_acoes_conf(df_dados, confeccao):
+    def render_acoes_conf(df_dados, confeccao, mostrar_obs=False):
         """Ações de UMA confecção: imprimir (nova guia), baixar HTML e baixar Excel."""
         html_conf = gerar_html_impressao(
-            df_dados, incluir_resumo=False, confeccao_destaque=confeccao
+            df_dados, incluir_resumo=False, confeccao_destaque=confeccao, mostrar_obs=mostrar_obs
         )
         b64_conf = base64.b64encode(html_conf.encode("utf-8")).decode("ascii")
-        excel_conf = gerar_excel_conf(df_dados, confeccao)
+        excel_conf = gerar_excel_conf(df_dados, confeccao, mostrar_obs=mostrar_obs)
         slug = re.sub(r"[^A-Za-z0-9]+", "_", str(confeccao)).strip("_").lower()[:40] or "confeccao"
         hoje = date.today().strftime("%Y-%m-%d")
 
@@ -1563,13 +1604,13 @@ def pagina_kanban():
             if df_col.empty:
                 st.info("Nenhum pedido nesta confecção com os filtros atuais.")
             else:
-                render_acoes_conf(df_col, confeccao)
+                render_acoes_conf(df_col, confeccao, mostrar_obs=mostrar_obs)
                 st.caption(
                     "🖨️ A nova guia abre pronta para impressão e contém **somente esta confecção** "
                     "(sugerido: **A4 paisagem**, com “Gráficos de plano de fundo” ativado). "
                     "📊 O Excel sai com a mesma formatação visual da tela (uma aba, filtros e cores por prioridade)."
                 )
-                st.markdown(html_sheet(df_col), unsafe_allow_html=True)
+                st.markdown(html_sheet(df_col, mostrar_obs=mostrar_obs), unsafe_allow_html=True)
 
                 with st.expander(
                     f"🧭 Rastreabilidade dos pedidos desta confecção ({len(df_col)})"
