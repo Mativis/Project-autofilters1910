@@ -1019,8 +1019,8 @@ def calcular_compra_sugerida(saldo5, teto=None):
     """Calcula a reposição sem ultrapassar o teto configurado.
 
     O bruto segue a regra ``ceil(|Saldo 5| * 1,10)``. Quando o teto for
-    positivo, a compra final é limitada por ele. Tetos zerados ou negativos
-    são tratados como não configurados.
+    informado, a compra final é limitada por ele, arredondado para baixo.
+    Teto zero ou negativo significa que não há compra permitida.
     """
     if pd.isna(saldo5) or float(saldo5) >= 0:
         return 0
@@ -1028,9 +1028,8 @@ def calcular_compra_sugerida(saldo5, teto=None):
     bruto = math.ceil(abs(float(saldo5)) * 1.10)
     if teto is not None and not pd.isna(teto):
         teto_val = float(teto)
-        if teto_val > 0:
-            teto_inteiro = math.floor(teto_val)
-            return int(max(0, min(bruto, teto_inteiro)))
+        teto_inteiro = math.floor(teto_val)
+        return int(max(0, min(bruto, teto_inteiro)))
 
     return int(max(0, bruto))
 
