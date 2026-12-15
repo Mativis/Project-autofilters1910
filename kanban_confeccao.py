@@ -687,14 +687,14 @@ def pagina_kanban():
 
 
     def html_sheet(df_col, mostrar_obs=False):
-        """Monta o HTML de uma planilha (uma linha por item) de uma confec??o"""
+        """Monta o HTML de uma planilha (uma linha por item) de uma confecção."""
         linhas = []
         for _, row in df_col.iterrows():
             cls = classe_prioridade(row["Prioridade"])
             pedido = html.escape(fmt_compra(row["Compra"]))
-            cod = html.escape(str(row["C?d Confec"]))
+            cod = html.escape(str(row["Cód Confec"]))
             desc = html.escape(str(row["Confeccionado"]).strip())
-            conf = html.escape(str(row["Confec??o"]))
+            conf = html.escape(str(row["Confecção"]))
             qtd = fmt_num(row["Saldo"])
             qe = fmt_num(row["Q.E"])
             data = fmt_data(row["Dt Entrega"])
@@ -731,13 +731,13 @@ def pagina_kanban():
             '<table class="kb-sheet">'
             "<thead><tr>"
             "<th>Pedido</th>"
-            "<th>C?d Confec</th>"
-            "<th>Descri??o</th>"
-            "<th>Confec??o</th>"
+            "<th>Cód Confec</th>"
+            "<th>Descrição</th>"
+            "<th>Confecção</th>"
             '<th style="text-align:right">Quantidade</th>'
             '<th style="text-align:right" title="Quantidade Emergencial">Q.E</th>'
             "<th>Data de Entrega</th>"
-            "<th>Classifica??o</th>"
+            "<th>Classificação</th>"
             "<th>Prioridade</th>"
             "<th>Marca</th>"
             + th_obs +
@@ -939,7 +939,7 @@ def pagina_kanban():
                 linhas.append(
                     "<tr>"
                     f'<td>{html.escape(fmt_compra(row["Compra"]))}</td>'
-                    f'<td>{html.escape(str(row["C?d Confec"]))}</td>'
+                    f'<td>{html.escape(str(row["Cód Confec"]))}</td>'
                     f'<td class="desc">{html.escape(str(row["Confeccionado"]))}</td>'
                     f'<td class="conf">{conf_esc}</td>'
                     f'<td class="num">{fmt_num(row["Saldo"])}</td>'
@@ -958,9 +958,9 @@ def pagina_kanban():
             tabela = (
                 "<table>"
                 "<thead><tr>"
-                "<th>Pedido</th><th>C?d Confec</th><th>Descri??o</th><th>Confec??o</th>"
+                "<th>Pedido</th><th>Cód Confec</th><th>Descrição</th><th>Confecção</th>"
                 '<th class="num-h">Quantidade</th><th class="num-h">Q.E</th>'
-                "<th>Data de Entrega</th><th>Classifica??o</th><th>Prioridade</th><th>Marca</th>"
+                "<th>Data de Entrega</th><th>Classificação</th><th>Prioridade</th><th>Marca</th>"
                 + th_obs +
                 "</tr></thead>"
                 "<tbody>" + "".join(linhas) + "</tbody>"
