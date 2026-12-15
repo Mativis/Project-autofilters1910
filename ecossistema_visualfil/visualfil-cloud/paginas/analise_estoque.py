@@ -186,7 +186,8 @@ def classificar_compra(row):
 
     - Acima: S5 > 0
     - Abaixo: S5 < 0 e |S5| <= Teto
-    - Cr?tico: S5 < 0 e |S5| > Teto (inclui teto zerado/sem teto configurado)
+    - Zerado: S5 < 0 e teto arredondado para baixo igual a zero
+    - Cr?tico: S5 < 0 e |S5| > Teto positivo ou sem teto informado
     """
     s5 = row.get("Saldo 5")
     if pd.isna(s5):
@@ -199,9 +200,8 @@ def classificar_compra(row):
     teto = row.get(tec_col)
     if pd.notna(teto):
         teto_val = float(teto)
-        # Teto zerado = sem capacidade configurada: necessidade => Crítico.
-        if teto_val <= 0:
-            return "Crítico"
+        if math.floor(teto_val) <= 0:
+            return "Zerado"
         if abs(s5) > teto_val:
             return "Crítico"
         return "Abaixo"
