@@ -202,7 +202,7 @@ def classificar_compra(row):
     """Classifica a necessidade de compra pelo Saldo 5 x Teto (Tec Faz x Confec).
 
     - Erro de função: S5 > 0
-    - Normal: S5 < 0 e |S5| <= Teto
+    - Acima: S5 < 0 e |S5| <= Teto
     - Crítico: S5 < 0 e |S5| > Teto (inclui teto zerado/sem teto configurado)
     """
     s5 = row.get("Saldo 5")
@@ -221,7 +221,7 @@ def classificar_compra(row):
             return "Crítico"
         if abs(s5) > teto_val:
             return "Crítico"
-        return "Normal"
+        return "Acima"
     # Sem teto informado: S5 negativo = necessidade sem refer?ncia de teto => Crítico.
     return "Crítico"
 
