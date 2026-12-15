@@ -15,6 +15,8 @@ import pandas as pd
 import streamlit as st
 
 import nuvem as cloud
+import barramento
+from contrato import normalizar_payload
 from nucleo import aplicar_estilo_comum, calcular_prioridade, card, fmt_num, para_datetime_serie
 from rastreabilidade import classificar_rastreabilidade
 
@@ -32,7 +34,7 @@ st.caption(
 )
 
 try:
-    demandas = cloud.demandas()
+    demandas = barramento.demandas()
 except Exception as erro:
     st.error(f"Não foi possível listar demandas: {erro}")
     demandas = []
@@ -61,6 +63,32 @@ demanda = next((d for d in demandas if d.get("id") == demanda_id), {})
 forcar = st.button("🔄 Atualizar dados", help="Recalcula e salva nova pré-agregação.")
 if forcar:
     cloud.cache_limpar(demanda_id)
+
+if barramento.modo_demo():
+    st.info(
+        "Modo demo: sem backend configurado. Exibindo a pré-agregação de exemplo. "
+        "A análise completa (XLSX, compra sugerida e capacidade) é executada quando "
+        "`vfcloud_url` está configurado nos secrets."
+    )
+    cartoes = normalizar_payload(barramento.carregar_agregado(demanda_id)).get("cards", [])
+    if cartoes:
+        colunas = ["pedido", "confeccao", "produto", "qtd", "saldo", "dt_entrega", "prioridade", "status", "qe"]
+        st.dataframe(pd.DataFrame([{c: item.get(c) for c in colunas} for item in cartoes]),
+                     hide_index=True, width="stretch")
+    st.stop()
+
+if barramento.modo_demo():
+    st.info(
+        "Modo demo: sem backend configurado. Exibindo a pré-agregação de exemplo. "
+        "A análise completa (XLSX, compra sugerida e capacidade) é executada quando "
+        "`vfcloud_url` está configurado nos secrets."
+    )
+    cartoes = normalizar_payload(barramento.carregar_agregado(demanda_id)).get("cards", [])
+    if cartoes:
+        colunas = ["pedido", "confeccao", "produto", "qtd", "saldo", "dt_entrega", "prioridade", "status", "qe"]
+        st.dataframe(pd.DataFrame([{c: item.get(c) for c in colunas} for item in cartoes]),
+                     hide_index=True, width="stretch")
+    st.stop()
 
 
 # ============================ CARREGAMENTO OTIMIZADO ============================

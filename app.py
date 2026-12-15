@@ -14,6 +14,7 @@ import streamlit as st
 
 from kanban_confeccao import pagina_kanban
 import nuvem as cloud
+import barramento
 
 st.set_page_config(
     page_title="Visualfil",
@@ -22,14 +23,20 @@ st.set_page_config(
     initial_sidebar_state="expanded",
 )
 
+# Modo demo: sem backend configurado, entra como administrador para validar visualmente.
+if barramento.modo_demo() and not cloud.logado():
+    st.session_state[cloud.CHAVE_SESSAO] = {
+        "usuario": "demo", "nome": "Usuário demo", "admin": True,
+    }
+    st.session_state["vf_permissoes_cache"] = {p: "total" for p in cloud.PAGINAS}
+
 if not cloud.logado():
     pagina = st.navigation([st.Page("paginas/login.py", title="Entrar", icon="🔐", default=True)])
     pagina.run()
     st.stop()
 
-if cloud.eh_admin():
-    # Administrador sempre enxerga todas as páginas, mesmo se uma consulta
-    # anterior de permissões tenha falhado nesta sessão.
+if barramento.modo_demo() or cloud.eh_admin():
+    # Admin (ou demo) sempre enxerga todas as páginas.
     st.session_state["vf_permissoes_cache"] = {p: "total" for p in cloud.PAGINAS}
     st.session_state.pop("vf_permissoes_erro", None)
 else:
@@ -46,34 +53,5 @@ itens = [
     ("Projeção", "Projeção Futuro", "paginas/projecao_futuro.py", "📅", False),
     ("Projeção", "Projeção por Confecção", "paginas/projecao_confeccao.py", "🏭", False),
     ("Integração", "All for One", "paginas/all_for_one.py", "🎯", False),
+    ("Integração", "Publicação", "paginas/publicacao.py", "📤", False),
 ]
-if cloud.eh_admin():
-    itens.append(("Sistema", "Administração", "paginas/admin.py", "⚙️", False))
-
-paginas_dict: dict[str, list] = {}
-for secao, titulo, alvo, icon, default in itens:
-    if not cloud.pode(titulo):
-        continue
-    paginas_dict.setdefault(secao, []).append(
-        st.Page(alvo, title=titulo, icon=icon, default=default)
-    )
-
-if not paginas_dict:
-    st.warning("Seu usuário não tem permissão de visualização em nenhuma página. "
-               "Solicite acesso ao administrador.")
-    if st.button("🔄 Tentar recarregar permissões"):
-        st.session_state.pop("vf_permissoes_erro", None)
-        st.session_state.pop("vf_permissoes_cache", None)
-        st.rerun()
-    st.stop()
-
-usuario = cloud.usuario_atual()
-with st.sidebar:
-    st.caption(f"👤 **{usuario.get('nome', usuario.get('usuario'))}**"
-               + (" · admin" if usuario.get("admin") else ""))
-    if st.button("🚪 Sair"):
-        cloud.logout()
-        st.rerun()
-
-pagina = st.navigation(paginas_dict, position="sidebar")
-pagina.run()

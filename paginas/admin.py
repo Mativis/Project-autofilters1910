@@ -12,6 +12,7 @@ import pandas as pd
 import streamlit as st
 
 import nuvem as cloud
+import barramento
 from nucleo import aplicar_estilo_comum, fmt_num
 
 st.set_page_config(page_title="Administração — Visualfil", page_icon="⚙️", layout="wide")
@@ -126,7 +127,7 @@ with aba_perms:
 with aba_demandas:
     st.markdown("### Demandas (nome e fonte/remessa)")
     try:
-        demandas = cloud.demandas()
+        demandas = barramento.demandas()
     except Exception as erro:
         st.error(f"Erro ao listar demandas: {erro}")
         demandas = []

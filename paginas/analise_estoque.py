@@ -221,7 +221,7 @@ def classificar_compra(row):
             return "Crítico"
         if abs(s5) > teto_val:
             return "Crítico"
-        return "Acima"
+        return "Abaixo"
     # Sem teto informado: S5 negativo = necessidade sem refer?ncia de teto => Crítico.
     return "Crítico"
 

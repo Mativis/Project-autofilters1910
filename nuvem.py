@@ -45,6 +45,7 @@ PAGINAS = (
     "Projeção Futuro",
     "Projeção por Confecção",
     "Painel Online",
+    "Publicação",
     "Administração",
 )
 NIVEIS = ("visualizacao", "total", "restrito")
