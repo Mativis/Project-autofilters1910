@@ -1015,6 +1015,25 @@ def calcular_qe(saldo2, saldo_pedido, fator=FATOR_URGENCIA_PADRAO):
     return int(max(0, min(bruto, teto)))
 
 
+def calcular_compra_sugerida(saldo5, teto=None):
+    """Calcula a reposição sem ultrapassar o teto configurado.
+
+    O bruto segue ``ceil(|Saldo 5| * 1,10)``. Um teto positivo é arredondado
+    para baixo e limita o resultado final.
+    """
+    if pd.isna(saldo5) or float(saldo5) >= 0:
+        return 0
+
+    bruto = math.ceil(abs(float(saldo5)) * 1.10)
+    if teto is not None and not pd.isna(teto):
+        teto_val = float(teto)
+        if teto_val > 0:
+            teto_inteiro = math.floor(teto_val)
+            return int(max(0, min(bruto, teto_inteiro)))
+
+    return int(max(0, bruto))
+
+
 def distribuir_qe(df, mapa_saldo2, fator=FATOR_URGENCIA_PADRAO):
     """Calcula a Q.E uma única vez por código e a distribui entre os pedidos.
 

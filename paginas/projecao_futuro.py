@@ -17,6 +17,7 @@ import streamlit as st
 from nucleo import (
     aplicar_estilo_comum,
     cabecalho,
+    calcular_compra_sugerida,
     cores_grafico,
     extrair_tamanho,
     fmt_data,
@@ -1132,7 +1133,7 @@ if df_estoque_pf is not None:
         tec_faz = row.get('Tec Faz "x" Confec', np.nan)
         if pd.isna(tec_faz):
             tec_faz = 0
-        compra = math.ceil(min(abs(saldo5) * 1.10, tec_faz) if tec_faz else abs(saldo5) * 1.10)
+        compra = calcular_compra_sugerida(saldo5, tec_faz)
         if compra > 0:
             compra_rows.append({"Cód Confec": cod, "Descrição": str(row.get("Descrição", "") or ""), "Marca": str(row.get("Marca", "Sem Marca") or "Sem Marca"), "Saldo 5": saldo5, "Tec Faz x Confec": tec_faz, "Compra Sugerida": compra})
 

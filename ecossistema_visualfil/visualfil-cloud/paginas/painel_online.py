@@ -17,7 +17,7 @@ import streamlit as st
 import nuvem as cloud
 import barramento
 from contrato import normalizar_payload
-from nucleo import aplicar_estilo_comum, calcular_prioridade, card, fmt_num, para_datetime_serie
+from nucleo import aplicar_estilo_comum, calcular_compra_sugerida, calcular_prioridade, card, fmt_num, para_datetime_serie
 from rastreabilidade import classificar_rastreabilidade
 
 st.set_page_config(page_title="Painel Online — Visualfil", page_icon="☁️", layout="wide")
@@ -274,8 +274,14 @@ def _calcular(ped_raw, est_raw, prod_raw, catalogo_df):
                 pd.to_numeric(neg["Cons. Unitário"], errors="coerce").fillna(0)
                 if "Cons. Unitário" in neg.columns else 0
             )
-            neg["Base 1,1"] = (saldo5[neg.index].abs() * 1.10).round(0)
-            neg["Compra sugerida"] = (neg["Base 1,1"] - tec).clip(lower=0).round()
+            neg["Base 1,1"] = neg.apply(
+                lambda r: abs(float(r["Saldo 5"])) * 1.10 if pd.notna(r.get("Saldo 5")) else 0,
+                axis=1,
+            ).round(0)
+            neg["Compra sugerida"] = neg.apply(
+                lambda r: calcular_compra_sugerida(r.get("Saldo 5"), r.get("Tec Faz x Confec")),
+                axis=1,
+            )
             neg["Tecido necessário (m)"] = (
                 neg["Compra sugerida"] * neg["Cons. Unitário"]
             ).round(2)

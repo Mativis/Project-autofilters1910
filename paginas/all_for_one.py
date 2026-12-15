@@ -23,6 +23,7 @@ import streamlit as st
 from nucleo import (
     aplicar_estilo_comum,
     cabecalho,
+    calcular_compra_sugerida,
     cores_grafico,
     fmt_data,
     fmt_num,
@@ -292,8 +293,7 @@ for cod in codigos_todos:
     # Compra sugerida (se Saldo 5 < 0)
     compra_sug = 0.0
     if saldo5 < 0:
-        compra_sug = min(abs(saldo5) * 1.10, tec_faz) if tec_faz else abs(saldo5) * 1.10
-        compra_sug = __import__("math").ceil(compra_sug)
+        compra_sug = calcular_compra_sugerida(saldo5, tec_faz)
     linhas.append({
         "Cód Confec": cod,
         "Descrição": est.get("Descrição", ""),

@@ -37,6 +37,7 @@ import streamlit as st
 from nucleo import (
     aplicar_estilo_comum,
     cabecalho,
+    calcular_compra_sugerida,
     card,
     extrair_tamanho,
     fmt_data,
@@ -424,18 +425,7 @@ def preparar_compra(df):
     estoque["Teto"] = pd.to_numeric(_coluna(estoque, TEC_COL), errors="coerce")
 
     def calcular_sugestao(row):
-        saldo5 = row.get("Saldo 5")
-        if pd.isna(saldo5) or float(saldo5) >= 0:
-            return 0
-        sugerida = math.ceil(abs(float(saldo5)) * 1.1)
-        teto = row.get("Teto")
-        if pd.notna(teto):
-            teto_val = float(teto)
-            # Teto zerado/negativo = n?o configurado: n?o limita a compra.
-            if teto_val > 0 and teto_val < sugerida:
-                # Arredondar para baixo do teto sempre.
-                sugerida = math.floor(teto_val)
-        return int(max(0, math.floor(sugerida)))
+        return calcular_compra_sugerida(row.get("Saldo 5"), row.get("Teto"))
 
     estoque["Compra Sugerida"] = estoque.apply(calcular_sugestao, axis=1)
     return estoque

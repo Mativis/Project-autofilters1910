@@ -24,6 +24,7 @@ from nucleo import (
     aplicar_estilo_comum,
     cabecalho,
     card,
+    calcular_compra_sugerida as calcular_compra_sugerida_limite,
     cores_grafico,
     extrair_tamanho,
     fmt_num,
@@ -177,25 +178,7 @@ else:
     df["Tecido Principal"] = ""
 
 def calcular_compra_sugerida(row):
-    s5 = row.get("Saldo 5")
-    if pd.isna(s5):
-        return 0
-    if s5 >= 0:
-        return 0
-    # Saldo 5 negativo: sugestão = |Saldo 5| * 1,1
-    sug_bruta = abs(float(s5)) * 1.1
-    # arredondar para cima como na Q.E?
-    sug_bruta = math.ceil(sug_bruta)
-    teto = row.get(tec_col)
-    if pd.notna(teto):
-        teto_val = float(teto)
-        # Teto zerado/negativo = não configurado: não limita a compra.
-        if teto_val > 0 and teto_val < sug_bruta:
-            # Arredondar para baixo do teto sempre.
-            sug_bruta = math.floor(teto_val)
-    if sug_bruta < 0:
-        sug_bruta = 0
-    return int(max(0, sug_bruta))
+    return calcular_compra_sugerida_limite(row.get("Saldo 5"), row.get(tec_col))
 
 
 def classificar_compra(row):
