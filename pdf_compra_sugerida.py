@@ -204,14 +204,14 @@ def _classif_compra(valor):
     """Rótulo colorido para a classificação de compra."""
     texto = _pdf_texto(valor) or "-"
     chave = texto.casefold()
-    if "crit" in chave:
-        cor = COR_PERIGO
+    if "crít" in chave or "critic" in chave:
+        cor = colors.HexColor("#ea580c")
     elif "abaixo" in chave:
         cor = COR_DESTAQUE
     elif "acima" in chave:
         cor = COR_OK
     elif "zerado" in chave:
-        cor = COR_MUTED
+        cor = colors.HexColor("#7e22ce")
     else:
         cor = COR_MUTED
     return Paragraph(f'<font color="#{cor.hexval()[2:]}"><b>{texto}</b></font>', ESTILO_CELULA_CENTRO)
@@ -517,7 +517,8 @@ def gerar_pdf_compra_sugerida(df_pdf, data_referencia=None):
         '<font color="#b45309"><b>âmbar</b></font> foram limitados pelo teto. '
         'Classificação: <font color="#047857"><b>Acima</b></font> (S5 &gt; 0), '
         '<font color="#b45309"><b>Abaixo</b></font> (S5 &lt; 0 e |S5| ≤ Teto), '
-        '<font color="#b42318"><b>Crítico</b></font> (S5 &lt; 0 e |S5| &gt; Teto).',
+        '<font color="#ea580c"><b>Crítico</b></font> (S5 &lt; 0 e |S5| &gt; Teto), '
+        '<font color="#7e22ce"><b>Zerado</b></font> (teto arredondado para baixo igual a zero).',
         ESTILO_LEGENDA,
     )
     ordenacao = Paragraph(
