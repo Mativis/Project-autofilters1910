@@ -682,6 +682,8 @@ def preparar_estoque(df):
                            ("Segmento", "Sem Segmento"), ("Tipo Produto", "Sem Tipo")]:
         if coluna in df.columns:
             df[coluna] = df[coluna].map(lambda v, p=padrao: _texto(v, p))
+        else:
+            df[coluna] = padrao
     return df
 
 
