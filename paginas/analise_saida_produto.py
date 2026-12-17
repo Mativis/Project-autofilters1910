@@ -308,9 +308,15 @@ prod = (
 prod["Estoque atual"] = [
     _estoque_de(c, d) for c, d in zip(prod["Codigo"], prod["Descricao"])
 ]
-prod['Teto Faz "x" Confec'] = [
-    _teto_de(c, d) for c, d in zip(prod["Codigo"], prod["Descricao"])
-]
+teto_produto = pd.Series(
+    [_teto_de(c, d) for c, d in zip(prod["Codigo"], prod["Descricao"])],
+    index=prod.index,
+).replace("", pd.NA)
+prod['Teto Faz "x" Confec'] = (
+    pd.to_numeric(teto_produto, errors="coerce")
+    .map(lambda valor: np.floor(valor) if pd.notna(valor) else pd.NA)
+    .astype("Int64")
+)
 prod["Saída/dia"] = prod["Qtd"] / dias
 # Estoque médio = média de saída diária do produto projetada em N dias.
 prod["Estoque médio"] = prod["Saída/dia"] * janela
