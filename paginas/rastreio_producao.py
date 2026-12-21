@@ -12,7 +12,10 @@ de Pedidos) e mostra, para cada pedido do cliente:
 
 A quantidade emergencial (Q.E.) usa exatamente a mesma régua do Kanban de
 Confecção: |Saldo 2 do Estoque| × fator, calculada uma vez por código e
-distribuída aos pedidos mais urgentes, limitada ao saldo aberto de cada um.
+entregue ao pedido de compra mais antigo, limitada ao saldo aberto da OC.
+
+Cada item consome uma OC por vez, da mais antiga para a mais recente, e cada
+linha discrimina a quantidade pedida na OC da quantidade alocada no pedido.
 """
 
 from __future__ import annotations
@@ -28,7 +31,7 @@ import streamlit as st
 from nucleo import (
     aplicar_estilo_comum,
     calcular_prioridade,
-    distribuir_qe,
+    calcular_qe,
     extrair_tamanho,
     fmt_compra,
     fmt_data,
@@ -240,8 +243,8 @@ with st.sidebar:
         key="rp_fator_qe",
         help=(
             "Q.E. = |Saldo 2 do Estoque| × fator, calculada uma vez por código e "
-            "distribuída entre os pedidos mais urgentes, sem ultrapassar o Saldo "
-            "aberto de cada pedido de compra."
+            "entregue primeiro ao pedido de compra mais antigo, sem ultrapassar "
+            "o Saldo aberto da OC."
         ),
     )
 
@@ -255,7 +258,7 @@ st.markdown(
     '<div class="rp-hero-chips">'
     '<span class="rp-hero-chip"><span class="rp-hero-dot"></span>Sem intenção de compra</span>'
     '<span class="rp-hero-chip">📦 Itens vinculados por código</span>'
-    '<span class="rp-hero-chip">🚨 Q.E. por urgência</span>'
+    '<span class="rp-hero-chip">🚨 Q.E. na OC mais antiga</span>'
     "</div></div>",
     unsafe_allow_html=True,
 )
@@ -339,8 +342,8 @@ proj["Dt Agendamento"] = _data(bruto, "Dt. Agendamento", "Dt Agendamento")
 proj["Dt Pedido"] = _data(bruto, "Dt Pedido", "Dt. Pedido")
 
 # A planilha de Projeção tem duas datas. O usuário escolhe qual delas é a
-# "data principal": ela orienta filtros, ordenação, exibição e a urgência da
-# Q.E. Se a escolhida estiver vazia na linha, usa a outra como fallback.
+# "data principal": ela orienta filtros, ordenação e exibição. Se a escolhida
+# estiver vazia na linha, usa a outra como fallback.
 with st.sidebar:
     with st.expander("📅 Data considerada", expanded=True):
         data_ref = st.segmented_control(
@@ -351,7 +354,7 @@ with st.sidebar:
             key="rp_data_ref",
             help=(
                 "Dt Entrega ou Dt Agendamento da Projeção. A escolha vale para "
-                "filtros, ordem dos pedidos, exibição e urgência usada na Q.E."
+                "filtros, ordem dos pedidos e exibição."
             ),
         )
 
@@ -392,6 +395,7 @@ colunas_aloc = [
     "Qtd Pedido",
     "Saldo Pedido",
     "Q.E Pedido",
+    "Dt Emissao OC",
     "Dt Entrega Pedido",
     "Prioridade Pedido",
     "Status Pedido",
@@ -400,19 +404,43 @@ colunas_aloc = [
     "Qtd Retornada",
 ]
 
-# Data mais urgente da projeção por item — usada para ordenar a distribuição
-# da Q.E. entre os pedidos de compra do mesmo código.
+# Data considerada da projeção por item (para a coluna Prioridade exibida).
 data_por_codigo = proj.groupby("_cod")[chave_data].min()
 
 if ped is not None and not ped.empty:
     ped = ped.copy()
     ped["Classificacao"] = ped["Status"].map(classificar_rastreabilidade)
     ped["_cod"] = ped["Cód Confec"].map(normalizar_cod)
-    # A urgência da Q.E. passa a usar a data escolhida na Projeção, em vez da
-    # data do pedido de compra.
-    ped["Dt Entrega"] = ped["_cod"].map(data_por_codigo)
-    ped["Prioridade"] = ped["Dt Entrega"].map(calcular_prioridade)
-    ped = distribuir_qe(ped, mapa_saldo2, fator_urgencia)
+    ped["Prioridade"] = ped["_cod"].map(data_por_codigo).map(calcular_prioridade)
+
+    # A Q.E. é calculada uma vez por código e vai toda para o pedido de compra
+    # mais antigo; só passa para o próximo quando o saldo dele se esgota.
+    ped["Q.E"] = 0
+    for codigo, grupo in ped.groupby("_cod", sort=False):
+        total = calcular_qe(
+            mapa_saldo2.get(codigo),
+            pd.to_numeric(grupo["Saldo"], errors="coerce").fillna(0).sum(),
+            fator_urgencia,
+        )
+        restante = int(total)
+        if restante <= 0:
+            continue
+        ordem = grupo.sort_values(
+            ["Dt Emissao", "Dt Entrega", "Compra"],
+            kind="stable",
+            na_position="last",
+        )
+        for indice in ordem.index:
+            if restante <= 0:
+                break
+            capacidade = pd.to_numeric(ped.at[indice, "Saldo"], errors="coerce")
+            capacidade = int(capacidade) if pd.notna(capacidade) else 0
+            quantidade = min(restante, capacidade)
+            if quantidade <= 0:
+                continue
+            ped.at[indice, "Q.E"] = quantidade
+            restante -= quantidade
+
     ped = ped[ped["_cod"] != ""].copy()
     ped["Compra"] = ped["Compra"].map(fmt_compra).replace("—", "")
     aloc = ped[
@@ -424,6 +452,7 @@ if ped is not None and not ped.empty:
             "Qtd",
             "Saldo",
             "Q.E",
+            "Dt Emissao",
             "Dt Entrega",
             "Prioridade",
             "Status",
@@ -438,6 +467,7 @@ if ped is not None and not ped.empty:
             "Qtd": "Qtd Pedido",
             "Saldo": "Saldo Pedido",
             "Q.E": "Q.E Pedido",
+            "Dt Emissao": "Dt Emissao OC",
             "Dt Entrega": "Dt Entrega Pedido",
             "Prioridade": "Prioridade Pedido",
             "Status": "Status Pedido",
@@ -456,43 +486,129 @@ if ped is None or ped.empty:
 if not mapa_saldo2:
     st.sidebar.caption("Sem **Estoque** com Saldo 2 válido: a Q.E. será zero.")
 
-# Um item da projeção pode ter vários pedidos de compra (linhas em Pedidos) e
-# o mesmo código pode aparecer em vários pedidos do cliente. Para não repetir a
-# mesma OC em todos eles, a quantidade do pedido de compra é rateada entre as
-# linhas da projeção, proporcionalmente ao saldo aberto de cada uma.
-totais_codigo = proj.groupby("_cod").agg(
-    **{
-        "Saldo Total Código": ("Saldo", "sum"),
-        "Linhas Projeção": ("Pedido", "size"),
-    }
-)
-base = proj.merge(aloc, on="_cod", how="left").merge(
-    totais_codigo, left_on="_cod", right_index=True, how="left"
-)
+# Cada item consome UM pedido de compra por vez, do mais antigo para o mais
+# recente (Dt Emissão da OC). Quando o saldo da OC mais antiga acaba, passa para
+# a seguinte — nunca rateamos a mesma necessidade entre várias OCs em paralelo.
+COLS_OC = [coluna for coluna in aloc.columns if coluna != "_cod"]
 
-base["Participação"] = np.where(
-    base["Saldo Total Código"] > 0,
-    base["Saldo"] / base["Saldo Total Código"].replace(0, np.nan),
-    1.0 / base["Linhas Projeção"].replace(0, np.nan),
-)
-base["Participação"] = base["Participação"].fillna(0.0)
 
-base["Tem Produção"] = base["Compra"].fillna("").astype(str).str.strip() != ""
-base["Compra"] = base["Compra"].fillna("")
-base["Q.E Pedido"] = pd.to_numeric(base["Q.E Pedido"], errors="coerce").fillna(0)
-base["Q.E"] = (base["Q.E Pedido"] * base["Participação"]).round().astype(int)
+def _registro_sem_oc(linha: pd.Series, unidades: float) -> dict:
+    registro = linha.to_dict()
+    registro.update(
+        {
+            "Compra": "",
+            "Confecção Produção": "Sem confecção",
+            "Produto Pedido": "",
+            "Qtd Pedido": 0.0,
+            "Saldo Pedido": 0.0,
+            "Q.E Pedido": 0,
+            "Dt Emissao OC": pd.NaT,
+            "Dt Entrega Pedido": pd.NaT,
+            "Prioridade Pedido": "—",
+            "Status Pedido": "",
+            "Etapa": "Sem produção",
+            "Marca Pedido": "",
+            "Qtd Retornada": 0.0,
+            "Unidades": float(unidades),
+            "Q.E": 0,
+            "Tem Produção": False,
+            "Finalizado": False,
+        }
+    )
+    return registro
+
+
+registros: list[dict] = []
+
+for codigo, proj_cod in proj.groupby("_cod", sort=False):
+    ocs = aloc[aloc["_cod"] == codigo].copy()
+    ocs["_saldo"] = pd.to_numeric(ocs["Saldo Pedido"], errors="coerce").fillna(0.0)
+    ocs["_qe"] = pd.to_numeric(ocs["Q.E Pedido"], errors="coerce").fillna(0.0)
+    ocs = ocs.sort_values(
+        ["Dt Emissao OC", "Dt Entrega Pedido", "Compra"],
+        kind="stable",
+        na_position="last",
+    ).reset_index(drop=True)
+
+    ordem_proj = proj_cod.sort_values(
+        [chave_data, "Pedido"], kind="stable", na_position="last"
+    )
+
+    if ocs.empty:
+        for _, linha in ordem_proj.iterrows():
+            registros.append(_registro_sem_oc(linha, linha["Saldo"]))
+        continue
+
+    indice_oc = 0
+    for _, linha in ordem_proj.iterrows():
+        necessidade = float(linha["Saldo"])
+
+        # Pedido já fechado na projeção: mantém a OC mais antiga só como
+        # referência, sem consumir unidades nem Q.E.
+        if necessidade <= 1e-9:
+            oc = ocs.iloc[0]
+            registro = linha.to_dict()
+            registro.update(oc[COLS_OC].to_dict())
+            registro.update(
+                {
+                    "Unidades": 0.0,
+                    "Q.E": 0,
+                    "Tem Produção": True,
+                    "Finalizado": float(oc["Saldo Pedido"] or 0) <= 0,
+                }
+            )
+            registros.append(registro)
+            continue
+
+        while necessidade > 1e-9 and indice_oc < len(ocs):
+            disponivel = float(ocs.at[indice_oc, "_saldo"])
+            if disponivel <= 1e-9:
+                indice_oc += 1
+                continue
+
+            oc = ocs.iloc[indice_oc]
+            alocada = min(necessidade, disponivel)
+            qe_linha = min(alocada, float(ocs.at[indice_oc, "_qe"]))
+
+            registro = linha.to_dict()
+            registro.update(oc[COLS_OC].to_dict())
+            registro.update(
+                {
+                    "Unidades": alocada,
+                    "Q.E": int(round(qe_linha)),
+                    "Tem Produção": True,
+                    "Finalizado": float(oc["Saldo Pedido"] or 0) <= 0,
+                }
+            )
+            registros.append(registro)
+
+            ocs.at[indice_oc, "_saldo"] = disponivel - alocada
+            ocs.at[indice_oc, "_qe"] = max(0.0, float(ocs.at[indice_oc, "_qe"]) - qe_linha)
+            necessidade -= alocada
+            if ocs.at[indice_oc, "_saldo"] <= 1e-9:
+                indice_oc += 1
+
+        if necessidade > 1e-9:
+            registros.append(_registro_sem_oc(linha, necessidade))
+
+base = pd.DataFrame(registros)
+
+base["Compra"] = base["Compra"].fillna("").astype(str)
+base["Q.E"] = pd.to_numeric(base["Q.E"], errors="coerce").fillna(0).astype(int)
 base["Saldo Pedido"] = pd.to_numeric(base["Saldo Pedido"], errors="coerce").fillna(0.0)
 base["Qtd Pedido"] = pd.to_numeric(base["Qtd Pedido"], errors="coerce").fillna(0.0)
-base["Unidades"] = base["Saldo Pedido"] * base["Participação"]
-base["Finalizado"] = base["Tem Produção"] & (base["Unidades"] <= 0)
+base["Unidades"] = pd.to_numeric(base["Unidades"], errors="coerce").fillna(0.0)
+base["Finalizado"] = base["Finalizado"].fillna(False).astype(bool)
+base["Tem Produção"] = (
+    base["Tem Produção"].fillna(False).astype(bool)
+    & (base["Compra"].str.strip() != "")
+)
 base["Etapa"] = base["Etapa"].fillna("Sem produção")
 base["Prioridade Pedido"] = base["Prioridade Pedido"].fillna("—")
 base["Status Pedido"] = base["Status Pedido"].fillna("")
 base["Confecção Produção"] = base["Confecção Produção"].fillna("Sem confecção")
 
 sem_producao = ~base["Tem Produção"]
-base.loc[sem_producao, "Unidades"] = base.loc[sem_producao, "Saldo"]
-base.loc[sem_producao, "Q.E"] = 0
 base.loc[sem_producao, "Confecção Produção"] = "Sem confecção"
 base.loc[sem_producao, "Etapa"] = "Sem produção"
 
@@ -713,6 +829,8 @@ def _linha_html(row: pd.Series, mostrar_pedido: bool = False) -> str:
         else ""
     )
     compra = _esc(row["Compra"]) if tem else "—"
+    pedida = _qtd_txt(row["Qtd Pedido"]) if tem else "—"
+    saldo_oc = _qtd_txt(row["Saldo Pedido"]) if tem else "—"
     qe_html = f'<span class="rp-qe" title="Quantidade Emergencial">Q.E. {fmt_num(qe)}</span>' if qe > 0 else ""
     entrega = fmt_data(row["Dt Entrega Pedido"]) if tem and pd.notna(row["Dt Entrega Pedido"]) else "—"
     return (
@@ -720,6 +838,10 @@ def _linha_html(row: pd.Series, mostrar_pedido: bool = False) -> str:
         + pedido_html
         + '<span class="rp-linha-label">Ped. compra</span> '
         + f'<span class="rp-linha-val">{compra}</span>'
+        + '<span class="rp-linha-label">Qtd. pedida</span> '
+        + f'<span class="rp-linha-val">{pedida}</span>'
+        + '<span class="rp-linha-label">Saldo OC</span> '
+        + f'<span class="rp-linha-val">{saldo_oc}</span>'
         + '<span class="rp-linha-label">Qtd.</span> '
         + f'<span class="rp-linha-qtd">{_qtd_txt(row["Unidades"])}</span>'
         + f'<span class="rp-conf{conf_cls}">{_esc(row["Confecção Produção"])}</span>'
@@ -865,6 +987,9 @@ with tab_tabela:
         "Cód Confec": "Item",
         "Produto": "Produto",
         "Compra": "Pedido de compra",
+        "Dt Emissao OC": "Emissão OC",
+        "Qtd Pedido": "Qtd. pedida (OC)",
+        "Saldo Pedido": "Saldo OC",
         "Confecção Produção": "Confecção",
         "Unidades": "Unidades",
         "Q.E": "Q.E.",
@@ -886,7 +1011,11 @@ with tab_tabela:
         hide_index=True,
         width="stretch",
         column_config={
-            "Unidades": st.column_config.NumberColumn("Unidades", format="%d"),
+            "Qtd. pedida (OC)": st.column_config.NumberColumn(
+                "Qtd. pedida (OC)", format="%.2f"
+            ),
+            "Saldo OC": st.column_config.NumberColumn("Saldo OC", format="%.2f"),
+            "Unidades": st.column_config.NumberColumn("Unidades", format="%.2f"),
             "Q.E.": st.column_config.NumberColumn("Q.E.", format="%d"),
             "Saldo projeção": st.column_config.NumberColumn("Saldo projeção", format="%d"),
             f"Data considerada ({rotulo_data})": st.column_config.DateColumn(
@@ -927,7 +1056,13 @@ with tab_tabela:
         tabela.to_excel(writer, sheet_name="Rastreio", index=False)
         resumo_conf.to_excel(writer, sheet_name="Por confecção", index=False)
         for nome, larguras in (
-            ("Rastreio", [12, 16, 30, 12, 45, 16, 35, 12, 10, 20, 20, 14, 18, 18, 20, 16, 16, 18, 20]),
+            (
+                "Rastreio",
+                [
+                    12, 16, 30, 12, 45, 16, 16, 14, 14, 35, 12, 10, 20,
+                    20, 14, 18, 18, 20, 16, 16, 18, 20,
+                ],
+            ),
             ("Por confecção", [42, 12, 12, 14, 12]),
         ):
             planilha = writer.sheets[nome]
@@ -951,17 +1086,17 @@ with st.expander("ℹ️ Como o rastreio é montado", expanded=False):
         1. Os itens vêm da planilha de **Projeção** (pedido, cliente, código do item e saldo em aberto).
         2. A **data considerada** é escolhida na barra lateral entre **Dt Entrega** e
            **Dt Agendamento**; se a escolhida estiver vazia, usa a outra. Ela define filtros,
-           ordenação, exibição e a urgência da Q.E.
-        3. Cada código é procurado no arquivo de **Pedidos**; todas as linhas encontradas viram
-           linhas de rastreio: *pedido de compra → quantidade → confecção*.
-        4. Quando um código aparece em vários pedidos da projeção, a quantidade do pedido de
-           compra é **rateada proporcionalmente ao saldo aberto** de cada pedido — a mesma OC
-           não é contada duas vezes.
-        5. Quando não há pedido de compra, o item aparece como **Sem confecção** — é o ponto
-           a ser verificado com o planejamento.
+           ordenação e exibição.
+        3. Cada item consome **um pedido de compra por vez**, do mais antigo para o mais
+           recente (`Dt Emissão`). Quando o saldo da OC mais antiga acaba, passa para a
+           seguinte — a necessidade nunca é dividida entre várias OCs ao mesmo tempo.
+        4. Cada linha mostra a **Qtd. pedida** (quantidade original da OC), o **Saldo OC** e a
+           **Qtd.** efetivamente alocada naquele pedido da projeção.
+        5. Quando não há pedido de compra disponível para o saldo restante, ele aparece como
+           **Sem confecção** — é o ponto a ser verificado com o planejamento.
         6. A **Q.E.** segue a régua do Kanban: `|Saldo 2| × {fator_urgencia:.2f}`, calculada uma
-           única vez por código e distribuída aos pedidos mais urgentes pela data considerada,
-           limitada ao saldo aberto.
+           única vez por código e entregue primeiro ao pedido de compra mais antigo, limitada
+           ao saldo aberto da OC.
         7. Esta tela **não sugere compras** e não altera os arquivos — ela apenas mostra quem
            já vai produzir cada item da projeção.
         """,
