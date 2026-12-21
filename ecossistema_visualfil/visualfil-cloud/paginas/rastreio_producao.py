@@ -16,6 +16,8 @@ entregue ao pedido de compra mais antigo, limitada ao saldo aberto da OC.
 
 Cada item consome uma OC por vez, da mais antiga para a mais recente, e cada
 linha discrimina a quantidade pedida na OC da quantidade alocada no pedido.
+Os itens também podem ser agrupados pela data considerada, com expandir para
+ver os pedidos afetados e suas confecções/OCs.
 """
 
 from __future__ import annotations
@@ -183,6 +185,11 @@ css_extra = """
         text-align: center; padding: 2.5rem 1rem; color: var(--db-text-soft, #64748b);
         border: 1px dashed var(--db-border, #cbd5e1); border-radius: 14px;
         background: var(--db-surface, #fff);
+    }
+    .rp-data-titulo {
+        font-size: 0.78rem; font-weight: 800; text-transform: uppercase;
+        letter-spacing: 0.05em; color: var(--db-text-soft, #64748b);
+        margin: 0.75rem 0 0.4rem;
     }
     .rp-nota {
         font-size: 0.8rem; color: var(--db-text-soft, #64748b);
@@ -921,9 +928,59 @@ def _html_confeccao(confeccao: str, grupo: pd.DataFrame) -> str:
     )
 
 
+def _html_data(data_rotulo: str, grupo: pd.DataFrame) -> str:
+    """Resumo dos itens de uma data e, abaixo, os pedidos afetados."""
+    n_pedidos = grupo["Pedido"].nunique()
+    n_itens = grupo["Cód Confec"].nunique()
+    unidades = grupo["Unidades"].sum()
+    qe = grupo["Q.E"].sum()
+    confs = grupo.loc[grupo["Tem Produção"], "Confecção Produção"].nunique()
+
+    itens_html = []
+    for cod, item in grupo.groupby("Cód Confec", sort=False):
+        dados = item.iloc[0]
+        un = item["Unidades"].sum()
+        qe_item = item["Q.E"].sum()
+        conf_item = item.loc[item["Tem Produção"], "Confecção Produção"].nunique()
+        desc = _esc(dados["Produto"])
+        itens_html.append(
+            '<div class="rp-item">'
+            '<div class="rp-item-head">'
+            f'<span class="rp-cod">{_esc(cod)}</span>'
+            f'<span class="rp-desc">{desc}</span>'
+            f'<span class="rp-meta">{fmt_num(un)} un.</span>'
+            + (f'<span class="rp-meta">{conf_item} confecção(ões)</span>' if conf_item else "")
+            + (f'<span class="rp-meta">🚨 Q.E. {fmt_num(qe_item)}</span>' if qe_item > 0 else "")
+            + "</div></div>"
+        )
+
+    pedidos_html = []
+    for pedido, sub in grupo.groupby("Pedido", sort=False):
+        pedidos_html.append(_html_pedido(pedido, sub))
+
+    return (
+        '<div class="rp-order">'
+        '<div class="rp-order-head">'
+        f'<span class="rp-order-title">📅 {_esc(data_rotulo)}</span>'
+        f'<span class="rp-meta">{n_pedidos} pedido(s)</span>'
+        f'<span class="rp-meta">{n_itens} item(ns)</span>'
+        f'<span class="rp-meta">{fmt_num(unidades)} un.</span>'
+        f'<span class="rp-meta">{confs} confecção(ões)</span>'
+        + (f'<span class="rp-meta">🚨 Q.E. {fmt_num(qe)}</span>' if qe > 0 else "")
+        + "</div>"
+        '<div class="rp-data-titulo">Itens nesta data</div>'
+        f'<div class="rp-items">{"".join(itens_html)}</div>'
+        '<div class="rp-data-titulo">Pedidos afetados</div>'
+        f'<div class="rp-items">{"".join(pedidos_html)}</div>'
+        "</div>"
+    )
+
+
 # ==================== ABAS ====================
 
-expandir_todos = st.toggle("Expandir todos os pedidos", value=False, key="rp_expandir")
+expandir_todos = st.toggle(
+    "Expandir todos os agrupamentos", value=False, key="rp_expandir"
+)
 
 ordens = (
     df.groupby("Pedido", sort=False)
@@ -933,9 +990,12 @@ ordens = (
 
 limite = st.session_state.setdefault("rp_limite", 40)
 
-tab_pedidos, tab_conf, tab_tabela = st.tabs(
+tab_pedidos, tab_data, tab_conf, tab_tabela = st.tabs(
     [
         f"🧾 Por pedido ({df['Pedido'].nunique()})",
+        "📅 Por data ("
+        f"{df[chave_data].nunique(dropna=True) + int(df[chave_data].isna().any())}"
+        ")",
         f"🏭 Por confecção ({df.loc[df['Tem Produção'], 'Confecção Produção'].nunique()})",
         "📊 Tabela e exportação",
     ]
@@ -963,6 +1023,24 @@ with tab_pedidos:
         st.caption(f"Exibindo {len(selecionadas)} de {len(ordens)} pedidos.")
     else:
         st.caption(f"Todos os {len(ordens)} pedidos estão exibidos.")
+
+with tab_data:
+    st.caption(
+        f"Itens agrupados pela **{rotulo_data}** considerada. Abra uma data para ver "
+        "os itens daquele dia e, em seguida, os pedidos afetados com confecção e pedido de compra."
+    )
+    dados_data = df.copy()
+    sem_data = pd.Timestamp.max
+    dados_data["_data_grupo"] = dados_data[chave_data].fillna(sem_data)
+    for data_grupo, grupo in dados_data.groupby("_data_grupo", sort=True):
+        rotulo_grupo = "Sem data" if data_grupo == sem_data else fmt_data(data_grupo)
+        with st.expander(
+            f"{rotulo_grupo} · {grupo['Pedido'].nunique()} pedido(s) · "
+            f"{grupo['Cód Confec'].nunique()} item(ns) · "
+            f"{fmt_num(grupo['Unidades'].sum())} un.",
+            expanded=expandir_todos,
+        ):
+            st.markdown(_html_data(rotulo_grupo, grupo), unsafe_allow_html=True)
 
 with tab_conf:
     st.caption(
@@ -1097,7 +1175,9 @@ with st.expander("ℹ️ Como o rastreio é montado", expanded=False):
         6. A **Q.E.** segue a régua do Kanban: `|Saldo 2| × {fator_urgencia:.2f}`, calculada uma
            única vez por código e entregue primeiro ao pedido de compra mais antigo, limitada
            ao saldo aberto da OC.
-        7. Esta tela **não sugere compras** e não altera os arquivos — ela apenas mostra quem
+        7. A aba **Por data** agrupa os itens pela data considerada e permite expandir cada
+           data para ver os pedidos afetados, com confecção e pedido de compra.
+        8. Esta tela **não sugere compras** e não altera os arquivos — ela apenas mostra quem
            já vai produzir cada item da projeção.
         """,
         unsafe_allow_html=False,
