@@ -44,6 +44,7 @@ PAGINAS = (
     "Saída de Produto",
     "Projeção Futuro",
     "Projeção por Confecção",
+    "Rastreio de Produção",
     "Painel Online",
     "Publicação",
     "Administração",

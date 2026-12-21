@@ -52,6 +52,7 @@ itens = [
     ("Análise", "Saída de Produto", "paginas/analise_saida_produto.py", "🚚", False),
     ("Projeção", "Projeção Futuro", "paginas/projecao_futuro.py", "📅", False),
     ("Projeção", "Projeção por Confecção", "paginas/projecao_confeccao.py", "🏭", False),
+    ("Projeção", "Rastreio de Produção", "paginas/rastreio_producao.py", "🧭", False),
     ("Integração", "All for One", "paginas/all_for_one.py", "🎯", False),
     ("Integração", "Publicação", "paginas/publicacao.py", "📢", False),
 ]
