@@ -27,6 +27,7 @@ import streamlit as st
 
 from nucleo import (
     aplicar_estilo_comum,
+    calcular_prioridade,
     distribuir_qe,
     extrair_tamanho,
     fmt_compra,
@@ -336,9 +337,35 @@ proj["R$ Total Calc."] = _numero(bruto, "R$ Total Calc.").fillna(0.0)
 proj["Dt Entrega"] = _data(bruto, "Dt Entrega", "Dt. Entrega")
 proj["Dt Agendamento"] = _data(bruto, "Dt. Agendamento", "Dt Agendamento")
 proj["Dt Pedido"] = _data(bruto, "Dt Pedido", "Dt. Pedido")
-proj["Data Necessidade"] = (
-    proj["Dt Agendamento"].fillna(proj["Dt Entrega"]).fillna(proj["Dt Pedido"])
-) - pd.Timedelta(days=5)
+
+# A planilha de Projeção tem duas datas. O usuário escolhe qual delas é a
+# "data principal": ela orienta filtros, ordenação, exibição e a urgência da
+# Q.E. Se a escolhida estiver vazia na linha, usa a outra como fallback.
+with st.sidebar:
+    with st.expander("📅 Data considerada", expanded=True):
+        data_ref = st.segmented_control(
+            "Usar como data principal",
+            options=("Dt Entrega", "Dt Agendamento"),
+            selection_mode="single",
+            default="Dt Entrega",
+            key="rp_data_ref",
+            help=(
+                "Dt Entrega ou Dt Agendamento da Projeção. A escolha vale para "
+                "filtros, ordem dos pedidos, exibição e urgência usada na Q.E."
+            ),
+        )
+
+data_ref = data_ref or "Dt Entrega"
+rotulo_data = "Entrega" if data_ref == "Dt Entrega" else "Agendamento"
+chave_data = "Data Considerada"
+
+proj[chave_data] = (
+    proj["Dt Entrega"].fillna(proj["Dt Agendamento"])
+    if data_ref == "Dt Entrega"
+    else proj["Dt Agendamento"].fillna(proj["Dt Entrega"])
+).fillna(proj["Dt Pedido"])
+
+proj["Data Necessidade"] = proj[chave_data] - pd.Timedelta(days=5)
 
 proj = proj[(proj["Pedido"] != "") & (proj["_cod"] != "")].reset_index(drop=True)
 
@@ -373,11 +400,19 @@ colunas_aloc = [
     "Qtd Retornada",
 ]
 
+# Data mais urgente da projeção por item — usada para ordenar a distribuição
+# da Q.E. entre os pedidos de compra do mesmo código.
+data_por_codigo = proj.groupby("_cod")[chave_data].min()
+
 if ped is not None and not ped.empty:
     ped = ped.copy()
     ped["Classificacao"] = ped["Status"].map(classificar_rastreabilidade)
-    ped = distribuir_qe(ped, mapa_saldo2, fator_urgencia)
     ped["_cod"] = ped["Cód Confec"].map(normalizar_cod)
+    # A urgência da Q.E. passa a usar a data escolhida na Projeção, em vez da
+    # data do pedido de compra.
+    ped["Dt Entrega"] = ped["_cod"].map(data_por_codigo)
+    ped["Prioridade"] = ped["Dt Entrega"].map(calcular_prioridade)
+    ped = distribuir_qe(ped, mapa_saldo2, fator_urgencia)
     ped = ped[ped["_cod"] != ""].copy()
     ped["Compra"] = ped["Compra"].map(fmt_compra).replace("—", "")
     aloc = ped[
@@ -510,10 +545,16 @@ with st.sidebar:
         colecoes_sel = st.multiselect("Coleção", options=_opcoes("Coleção"), key="rp_colecoes")
 
     with st.expander("📅 Datas e escopo", expanded=False):
-        entrega_de = st.date_input("Entrega — a partir de", value=None, key="rp_entrega_de")
-        entrega_ate = st.date_input("Entrega — até", value=None, key="rp_entrega_ate")
+        entrega_de = st.date_input(
+            f"{rotulo_data} — a partir de", value=None, key="rp_data_de"
+        )
+        entrega_ate = st.date_input(
+            f"{rotulo_data} — até", value=None, key="rp_data_ate"
+        )
         somente_agendados = st.checkbox(
-            "Somente itens agendados", value=False, key="rp_agendados"
+            "Somente com Dt Agendamento preenchida",
+            value=False,
+            key="rp_agendados",
         )
         somente_saldo = st.checkbox(
             "Somente itens com saldo em aberto (Saldo > 0)",
@@ -578,9 +619,9 @@ if operacoes_sel:
 if colecoes_sel:
     df = df[df["Coleção"].isin(colecoes_sel)]
 if entrega_de is not None:
-    df = df[df["Dt Entrega"] >= pd.Timestamp(entrega_de)]
+    df = df[df[chave_data] >= pd.Timestamp(entrega_de)]
 if entrega_ate is not None:
-    df = df[df["Dt Entrega"] <= pd.Timestamp(entrega_ate) + pd.Timedelta(days=1)]
+    df = df[df[chave_data] <= pd.Timestamp(entrega_ate) + pd.Timedelta(days=1)]
 
 if busca.strip():
     termo = busca.strip().casefold()
@@ -614,7 +655,7 @@ if df.empty:
     st.stop()
 
 df = df.sort_values(
-    ["Dt Entrega", "Pedido", "Cód Confec"], kind="stable", na_position="last"
+    [chave_data, "Pedido", "Cód Confec"], kind="stable", na_position="last"
 ).reset_index(drop=True)
 
 # ==================== KPIs ====================
@@ -698,6 +739,11 @@ def _html_pedido(pedido: str, grupo: pd.DataFrame) -> str:
     cliente = _esc(meta["Cliente"])
     cliente_curto = _esc(meta["Cliente Resumo"])
     ped_cli = _esc(meta["Pedido Cliente"]) if meta["Pedido Cliente"] else "—"
+    data_esc = (
+        f"{rotulo_data}: {fmt_data(meta[chave_data])}"
+        if pd.notna(meta.get(chave_data))
+        else f"{rotulo_data}: —"
+    )
 
     itens_html = []
     for cod, item in grupo.groupby("Cód Confec", sort=False):
@@ -724,6 +770,7 @@ def _html_pedido(pedido: str, grupo: pd.DataFrame) -> str:
         f'<span class="rp-order-title">Pedido {_esc(pedido)}</span>'
         f'<span class="rp-order-cliente" title="{cliente}">Cliente: {cliente_curto}</span>'
         f'<span class="rp-meta">Ped. cliente {ped_cli}</span>'
+        f'<span class="rp-meta">📅 {_esc(data_esc)}</span>'
         f'<span class="rp-meta">{n_itens} item(ns)</span>'
         f'<span class="rp-meta">{fmt_num(unidades)} un.</span>'
         f'<span class="rp-meta">{confs} confecção(ões)</span>'
@@ -758,7 +805,7 @@ expandir_todos = st.toggle("Expandir todos os pedidos", value=False, key="rp_exp
 
 ordens = (
     df.groupby("Pedido", sort=False)
-    .agg(entrega=("Dt Entrega", "min"), unidades=("Unidades", "sum"))
+    .agg(entrega=(chave_data, "min"), unidades=("Unidades", "sum"))
     .sort_values(["entrega", "unidades"], ascending=[True, False], na_position="last")
 )
 
@@ -824,7 +871,9 @@ with tab_tabela:
         "Etapa": "Etapa",
         "Status Pedido": "Status OC",
         "Prioridade Pedido": "Prioridade",
-        "Dt Entrega": "Entrega (projeção)",
+        chave_data: f"Data considerada ({rotulo_data})",
+        "Dt Entrega": "Dt entrega (projeção)",
+        "Dt Agendamento": "Dt agendamento (projeção)",
         "Dt Entrega Pedido": "Entrega (OC)",
         "Saldo": "Saldo projeção",
         "Marca": "Marca",
@@ -840,7 +889,15 @@ with tab_tabela:
             "Unidades": st.column_config.NumberColumn("Unidades", format="%d"),
             "Q.E.": st.column_config.NumberColumn("Q.E.", format="%d"),
             "Saldo projeção": st.column_config.NumberColumn("Saldo projeção", format="%d"),
-            "Entrega (projeção)": st.column_config.DateColumn("Entrega (projeção)", format="DD/MM/YYYY"),
+            f"Data considerada ({rotulo_data})": st.column_config.DateColumn(
+                f"Data considerada ({rotulo_data})", format="DD/MM/YYYY"
+            ),
+            "Dt entrega (projeção)": st.column_config.DateColumn(
+                "Dt entrega (projeção)", format="DD/MM/YYYY"
+            ),
+            "Dt agendamento (projeção)": st.column_config.DateColumn(
+                "Dt agendamento (projeção)", format="DD/MM/YYYY"
+            ),
             "Entrega (OC)": st.column_config.DateColumn("Entrega (OC)", format="DD/MM/YYYY"),
         },
     )
@@ -870,7 +927,7 @@ with tab_tabela:
         tabela.to_excel(writer, sheet_name="Rastreio", index=False)
         resumo_conf.to_excel(writer, sheet_name="Por confecção", index=False)
         for nome, larguras in (
-            ("Rastreio", [12, 16, 30, 12, 45, 16, 35, 12, 10, 20, 20, 14, 16, 16, 16, 18, 20]),
+            ("Rastreio", [12, 16, 30, 12, 45, 16, 35, 12, 10, 20, 20, 14, 18, 18, 20, 16, 16, 18, 20]),
             ("Por confecção", [42, 12, 12, 14, 12]),
         ):
             planilha = writer.sheets[nome]
@@ -892,16 +949,20 @@ with st.expander("ℹ️ Como o rastreio é montado", expanded=False):
     st.markdown(
         f"""
         1. Os itens vêm da planilha de **Projeção** (pedido, cliente, código do item e saldo em aberto).
-        2. Cada código é procurado no arquivo de **Pedidos**; todas as linhas encontradas viram
+        2. A **data considerada** é escolhida na barra lateral entre **Dt Entrega** e
+           **Dt Agendamento**; se a escolhida estiver vazia, usa a outra. Ela define filtros,
+           ordenação, exibição e a urgência da Q.E.
+        3. Cada código é procurado no arquivo de **Pedidos**; todas as linhas encontradas viram
            linhas de rastreio: *pedido de compra → quantidade → confecção*.
-        3. Quando um código aparece em vários pedidos da projeção, a quantidade do pedido de
+        4. Quando um código aparece em vários pedidos da projeção, a quantidade do pedido de
            compra é **rateada proporcionalmente ao saldo aberto** de cada pedido — a mesma OC
            não é contada duas vezes.
-        4. Quando não há pedido de compra, o item aparece como **Sem confecção** — é o ponto
+        5. Quando não há pedido de compra, o item aparece como **Sem confecção** — é o ponto
            a ser verificado com o planejamento.
-        5. A **Q.E.** segue a régua do Kanban: `|Saldo 2| × {fator_urgencia:.2f}`, calculada uma
-           única vez por código e distribuída aos pedidos mais urgentes, limitada ao saldo aberto.
-        6. Esta tela **não sugere compras** e não altera os arquivos — ela apenas mostra quem
+        6. A **Q.E.** segue a régua do Kanban: `|Saldo 2| × {fator_urgencia:.2f}`, calculada uma
+           única vez por código e distribuída aos pedidos mais urgentes pela data considerada,
+           limitada ao saldo aberto.
+        7. Esta tela **não sugere compras** e não altera os arquivos — ela apenas mostra quem
            já vai produzir cada item da projeção.
         """,
         unsafe_allow_html=False,
