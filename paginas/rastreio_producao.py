@@ -928,53 +928,42 @@ def _html_confeccao(confeccao: str, grupo: pd.DataFrame) -> str:
     )
 
 
-def _html_data(data_rotulo: str, grupo: pd.DataFrame) -> str:
-    """Resumo dos itens de uma data e, abaixo, os pedidos afetados."""
-    n_pedidos = grupo["Pedido"].nunique()
-    n_itens = grupo["Cód Confec"].nunique()
-    unidades = grupo["Unidades"].sum()
-    qe = grupo["Q.E"].sum()
-    confs = grupo.loc[grupo["Tem Produção"], "Confecção Produção"].nunique()
+def _txt(valor) -> str:
+    if valor is None or (isinstance(valor, float) and pd.isna(valor)):
+        return ""
+    if pd.isna(valor):
+        return ""
+    return str(valor).strip()
 
-    itens_html = []
-    for cod, item in grupo.groupby("Cód Confec", sort=False):
-        dados = item.iloc[0]
-        un = item["Unidades"].sum()
-        qe_item = item["Q.E"].sum()
-        conf_item = item.loc[item["Tem Produção"], "Confecção Produção"].nunique()
-        desc = _esc(dados["Produto"])
-        itens_html.append(
-            '<div class="rp-item">'
-            '<div class="rp-item-head">'
-            f'<span class="rp-cod">{_esc(cod)}</span>'
-            f'<span class="rp-desc">{desc}</span>'
-            f'<span class="rp-meta">{fmt_num(un)} un.</span>'
-            + (f'<span class="rp-meta">{conf_item} confecção(ões)</span>' if conf_item else "")
-            + (f'<span class="rp-meta">🚨 Q.E. {fmt_num(qe_item)}</span>' if qe_item > 0 else "")
-            + "</div></div>"
-        )
 
-    pedidos_html = []
-    for pedido, sub in grupo.groupby("Pedido", sort=False):
-        pedidos_html.append(_html_pedido(pedido, sub))
+def _linha_data_texto(row: pd.Series) -> str:
+    """Linha folha no agrupamento por data: OC + confecção + status."""
+    tem = bool(row["Tem Produção"])
+    partes: list[str] = []
+    pedido = _txt(row.get("Pedido"))
+    cliente = _txt(row.get("Cliente Resumo"))
+    if pedido:
+        rotulo_pedido = f"Pedido {pedido}"
+        if cliente:
+            rotulo_pedido += f" ({cliente})"
+        partes.append(rotulo_pedido)
 
-    return (
-        '<div class="rp-order">'
-        '<div class="rp-order-head">'
-        f'<span class="rp-order-title">📅 {_esc(data_rotulo)}</span>'
-        f'<span class="rp-meta">{n_pedidos} pedido(s)</span>'
-        f'<span class="rp-meta">{n_itens} item(ns)</span>'
-        f'<span class="rp-meta">{fmt_num(unidades)} un.</span>'
-        f'<span class="rp-meta">{confs} confecção(ões)</span>'
-        + (f'<span class="rp-meta">🚨 Q.E. {fmt_num(qe)}</span>' if qe > 0 else "")
-        + "</div>"
-        '<div class="rp-data-titulo">Itens nesta data</div>'
-        f'<div class="rp-items">{"".join(itens_html)}</div>'
-        '<div class="rp-data-titulo">Pedidos afetados</div>'
-        f'<div class="rp-items">{"".join(pedidos_html)}</div>'
-        "</div>"
-    )
+    compra = _txt(row.get("Compra")) if tem else "—"
+    partes.append(f"Pedido de compra {compra}")
+    if tem:
+        partes.append(f"qtd pedida {_qtd_txt(row['Qtd Pedido'])}")
+        partes.append(f"Saldo OC {_qtd_txt(row['Saldo Pedido'])}")
+    partes.append(f"Qtd {_qtd_txt(row['Unidades'])}")
+    conf = _txt(row.get("Confecção Produção")) or "Sem confecção"
+    partes.append(conf)
 
+    etapa = _txt(row.get("Etapa"))
+    if etapa and etapa != "Sem produção":
+        partes.append(etapa)
+    qe = int(pd.to_numeric(row.get("Q.E"), errors="coerce") or 0)
+    if qe > 0:
+        partes.append(f"Q.E. {fmt_num(qe)}")
+    return " - ".join(partes)
 
 # ==================== ABAS ====================
 
@@ -1026,22 +1015,34 @@ with tab_pedidos:
 
 with tab_data:
     st.caption(
-        f"Itens agrupados pela **{rotulo_data}** considerada. Abra uma data para ver "
-        "os itens daquele dia e, em seguida, os pedidos afetados com confecção e pedido de compra."
+        f"Subdivisões interativas por **{rotulo_data}**: abra a data, depois o item, "
+        "e veja as linhas de pedido de compra/confecção."
     )
     dados_data = df.copy()
     sem_data = pd.Timestamp.max
     dados_data["_data_grupo"] = dados_data[chave_data].fillna(sem_data)
-    for data_grupo, grupo in dados_data.groupby("_data_grupo", sort=True):
+    for data_grupo, grupo_data in dados_data.groupby("_data_grupo", sort=True):
         rotulo_grupo = "Sem data" if data_grupo == sem_data else fmt_data(data_grupo)
         with st.expander(
-            f"{rotulo_grupo} · {grupo['Pedido'].nunique()} pedido(s) · "
-            f"{grupo['Cód Confec'].nunique()} item(ns) · "
-            f"{fmt_num(grupo['Unidades'].sum())} un.",
+            f"{rotulo_grupo} · {grupo_data['Pedido'].nunique()} pedido(s) · "
+            f"{grupo_data['Cód Confec'].nunique()} item(ns) · "
+            f"{fmt_num(grupo_data['Unidades'].sum())} un.",
             expanded=expandir_todos,
         ):
-            st.markdown(_html_data(rotulo_grupo, grupo), unsafe_allow_html=True)
-
+            st.caption("Itens nessa data (clique para abrir).")
+            for cod, item in grupo_data.groupby("Cód Confec", sort=False):
+                dados_item = item.iloc[0]
+                confs = item.loc[item["Tem Produção"], "Confecção Produção"].nunique()
+                rotulo_confs = f"{confs} confecção(ões)" if confs else "sem confecção"
+                rotulo_item = (
+                    f"{cod} - {_txt(dados_item.get('Produto'))} - "
+                    f"{_qtd_txt(item['Unidades'].sum())} - {rotulo_confs}"
+                )
+                with st.expander(rotulo_item, expanded=expandir_todos):
+                    for _, linha in item.sort_values(
+                        ["Pedido", "Compra"], kind="stable", na_position="last"
+                    ).iterrows():
+                        st.markdown(f"- {_linha_data_texto(linha)}")
 with tab_conf:
     st.caption(
         "A mesma informação agrupada por confecção — útil para conferir a carga "
